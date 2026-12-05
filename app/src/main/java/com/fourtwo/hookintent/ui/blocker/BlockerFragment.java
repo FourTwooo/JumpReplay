@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcelable;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -34,6 +35,7 @@ import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.utils.BlockerApkBuilder;
+import com.fourtwo.hookintent.utils.BlockerScheme;
 import com.fourtwo.hookintent.utils.ManifestRuleScanner;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
 
@@ -44,7 +46,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -59,6 +63,12 @@ public class BlockerFragment extends Fragment {
     private ProgressBar progressBar;
     private TextView emptyView;
     private Button buildButton;
+    private View selectedSummary;
+    private TextView selectedCount;
+    private TextView selectionAction;
+    private boolean building;
+    private boolean selectedOnly;
+    private Parcelable unfilteredListPosition;
 
     private final List<BlockerGroup> groups = new ArrayList<>();
     private BlockerExpandableAdapter adapter;
@@ -134,26 +144,37 @@ public class BlockerFragment extends Fragment {
         progressBar = view.findViewById(R.id.blocker_progress);
         emptyView = view.findViewById(R.id.blocker_empty_view);
         buildButton = view.findViewById(R.id.button_build_blocker);
+        selectedSummary = view.findViewById(R.id.blocker_selected_summary);
+        selectedCount = view.findViewById(R.id.blocker_selected_count);
+        selectionAction = view.findViewById(R.id.blocker_selection_action);
 
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
 
-        adapter = new BlockerExpandableAdapter(this::onRulesChanged);
+        adapter = new BlockerExpandableAdapter(this::onRulesChanged,
+                () -> showSchemeEditor(null), this::showCustomSchemeActions);
         recyclerView.setAdapter(adapter);
 
         buildButton.setOnClickListener(v -> buildBlocker());
+        selectedSummary.setOnClickListener(v -> {
+            setSelectedOnly(!selectedOnly);
+            updateSelectionControls();
+        });
 
         requireActivity().addMenuProvider(new MenuProvider() {
             @Override
             public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
                 menu.clear();
                 menuInflater.inflate(R.menu.blocker_drawer, menu);
+                BlockerGroup custom = findCustomGroup();
+                menu.findItem(R.id.action_blocker_add).setVisible(custom != null
+                        && (selectedOnly || !custom.getRules().isEmpty()));
             }
 
             @Override
             public boolean onMenuItemSelected(@NonNull MenuItem menuItem) {
                 int id = menuItem.getItemId();
                 if (id == R.id.action_blocker_add) {
-                    showAddSchemeDialog();
+                    showSchemeEditor(null);
                     return true;
                 } else if (id == R.id.action_blocker_settings) {
                     showBlockerSettingsDialog();
@@ -167,7 +188,8 @@ public class BlockerFragment extends Fragment {
     }
 
     private void scanRules() {
-        buildButton.setEnabled(false);
+        groups.clear();
+        updateSelectionControls();
         progressBar.setVisibility(View.VISIBLE);
         emptyView.setVisibility(View.VISIBLE);
         emptyView.setText(getString(R.string.blocker_loading));
@@ -191,16 +213,18 @@ public class BlockerFragment extends Fragment {
                 all.addAll(scannedGroups);
                 postToView(owner, generation, () -> {
                     progressBar.setVisibility(View.GONE);
-                    buildButton.setEnabled(true);
                     groups.clear();
                     groups.addAll(all);
                     adapter.submit(groups);
+                    updateEmptyState();
+                    updateSelectionControls();
+                    requireActivity().invalidateOptionsMenu();
                 });
             } catch (Exception e) {
                 postToView(owner, generation, () -> {
                     progressBar.setVisibility(View.GONE);
-                    buildButton.setEnabled(true);
                     updateEmptyState();
+                    updateSelectionControls();
                     Toast.makeText(context, e.getMessage(), Toast.LENGTH_LONG).show();
                 });
             }
@@ -242,16 +266,51 @@ public class BlockerFragment extends Fragment {
         progressBar = null;
         emptyView = null;
         buildButton = null;
+        selectedSummary = null;
+        selectedCount = null;
+        selectionAction = null;
+        building = false;
+        selectedOnly = false;
+        unfilteredListPosition = null;
         adapter = null;
         super.onDestroyView();
     }
 
     private void onRulesChanged() {
-        updateEmptyState();
+        updateSelectionControls();
         BlockerGroup customGroup = findCustomGroup();
         if (customGroup != null) {
             saveCustomRules(customGroup.getRules());
         }
+    }
+
+    private void setSelectedOnly(boolean enabled) {
+        if (selectedOnly == enabled) return;
+        RecyclerView.LayoutManager layout = recyclerView.getLayoutManager();
+        if (enabled) unfilteredListPosition = layout.onSaveInstanceState();
+        selectedOnly = enabled;
+        adapter.setSelectedOnly(enabled);
+        if (enabled) {
+            recyclerView.scrollToPosition(0);
+        } else if (unfilteredListPosition != null) {
+            layout.onRestoreInstanceState(unfilteredListPosition);
+            unfilteredListPosition = null;
+        }
+        requireActivity().invalidateOptionsMenu();
+    }
+
+    private void updateSelectionControls() {
+        int count = selectedSchemes().size();
+        if (count == 0) setSelectedOnly(false);
+        String summary = getResources().getQuantityString(R.plurals.blocker_selected_count, count, count);
+        String action = getString(selectedOnly ? R.string.blocker_show_all_apps : R.string.blocker_show_selected_apps);
+        selectedCount.setText(summary);
+        selectionAction.setText(action);
+        selectionAction.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+        selectedSummary.setContentDescription(count > 0 ? summary + " · " + action : summary);
+        selectedSummary.setSelected(selectedOnly);
+        selectedSummary.setEnabled(count > 0);
+        buildButton.setEnabled(!building && count > 0);
     }
 
     private void updateEmptyState() {
@@ -264,62 +323,94 @@ public class BlockerFragment extends Fragment {
         }
     }
 
-    private void showAddSchemeDialog() {
+    private void showCustomSchemeActions(DeepLinkRule rule) {
+        BlockerGroup customGroup = findCustomGroup();
+        if (customGroup == null || !customGroup.getRules().contains(rule)) return;
+
+        CharSequence[] actions = {getText(R.string.blocker_edit_scheme), getText(R.string.delete)};
+        AlertDialog dialog = AppDialogs.builder(requireContext())
+                .setTitle(rule.getScheme())
+                .setItems(actions, (choice, which) -> {
+                    if (which == 0) {
+                        showSchemeEditor(rule);
+                    } else {
+                        confirmRemoveCustomScheme(customGroup, rule);
+                    }
+                })
+                .create();
+        trackDialog(dialog);
+        dialog.show();
+    }
+
+    private void confirmRemoveCustomScheme(BlockerGroup customGroup, DeepLinkRule rule) {
+        AlertDialog dialog = AppDialogs.builder(requireContext())
+                .setTitle(R.string.blocker_delete_scheme)
+                .setMessage(rule.getScheme())
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete, (confirmation, which) -> {
+                    if (customGroup.getRules().remove(rule)) refreshCustomRules();
+                })
+                .create();
+        trackDialog(dialog);
+        dialog.show();
+    }
+
+    private void showSchemeEditor(@Nullable DeepLinkRule original) {
         LinearLayout root = AppDialogs.content(requireContext());
         EditText input = AppDialogs.input(requireContext());
         input.setHint(R.string.blocker_input_scheme);
         input.setSingleLine(true);
+        if (original != null) {
+            input.setText(original.getScheme());
+            input.setSelection(input.length());
+        }
         root.addView(input, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         AlertDialog dialog = AppDialogs.builder(requireContext())
-                .setTitle(R.string.blocker_add_scheme)
+                .setTitle(original == null ? R.string.blocker_add_scheme : R.string.blocker_edit_scheme)
                 .setView(root)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.ok, null)
                 .create();
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.setCancelable(true);
         trackDialog(dialog);
-        // Replace the positive action after show so validation failures keep the form open.
+        // Keep the editor open if the entered scheme cannot be saved.
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String scheme = safe(input.getText().toString());
+            String scheme = BlockerScheme.normalize(input.getText().toString());
             if (scheme.isEmpty()) {
-                Toast.makeText(requireContext(), R.string.blocker_scheme_invalid, Toast.LENGTH_SHORT).show();
+                input.setError(getString(R.string.blocker_scheme_invalid));
                 return;
             }
 
             BlockerGroup customGroup = findCustomGroup();
-            if (customGroup == null) {
-                return;
-            }
-
-            DeepLinkRule newRule = new DeepLinkRule(
-                    CUSTOM_GROUP_PACKAGE,
-                    getString(R.string.blocker_custom_group),
-                    "",
-                    scheme,
-                    "",
-                    "",
-                    "",
-                    "",
-                    ""
-            );
-            newRule.setSelected(true);
-
-            for (DeepLinkRule rule : customGroup.getRules()) {
-                if (rule.sameAs(newRule)) {
-                    Toast.makeText(requireContext(), R.string.blocker_scheme_duplicate, Toast.LENGTH_SHORT).show();
+            if (customGroup == null) return;
+            List<DeepLinkRule> rules = customGroup.getRules();
+            int originalIndex = rules.indexOf(original);
+            if (original != null && originalIndex < 0) return;
+            for (DeepLinkRule rule : rules) {
+                if (rule != original && scheme.equals(rule.getScheme())) {
+                    input.setError(getString(R.string.blocker_scheme_duplicate));
                     return;
                 }
             }
 
-            customGroup.getRules().add(newRule);
-            saveCustomRules(customGroup.getRules());
-            adapter.submit(groups);
+            if (original == null || !scheme.equals(original.getScheme())) {
+                DeepLinkRule edited = new DeepLinkRule(CUSTOM_GROUP_PACKAGE,
+                        getString(R.string.blocker_custom_group), scheme);
+                edited.setSelected(original == null || original.isSelected());
+                if (original == null) rules.add(edited);
+                else rules.set(originalIndex, edited);
+                refreshCustomRules();
+            }
             dialog.dismiss();
         }));
         dialog.show();
+    }
+
+    private void refreshCustomRules() {
+        adapter.submit(groups);
+        onRulesChanged();
+        requireActivity().invalidateOptionsMenu();
     }
 
     private void showBlockerSettingsDialog() {
@@ -397,7 +488,8 @@ public class BlockerFragment extends Fragment {
         progressBar.setVisibility(View.VISIBLE);
         emptyView.setVisibility(View.VISIBLE);
         emptyView.setText(getString(R.string.blocker_building));
-        buildButton.setEnabled(false);
+        building = true;
+        updateSelectionControls();
 
         JSONObject finalSpec = spec;
         Context context = requireContext().getApplicationContext();
@@ -421,7 +513,8 @@ public class BlockerFragment extends Fragment {
 
                 postToView(owner, generation, () -> {
                     progressBar.setVisibility(View.GONE);
-                    buildButton.setEnabled(true);
+                    building = false;
+                    updateSelectionControls();
                     emptyView.setVisibility(View.GONE);
 
                     AlertDialog resultDialog = AppDialogs.builder(requireContext())
@@ -446,7 +539,8 @@ public class BlockerFragment extends Fragment {
             } catch (Exception e) {
                 postToView(owner, generation, () -> {
                     progressBar.setVisibility(View.GONE);
-                    buildButton.setEnabled(true);
+                    building = false;
+                    updateSelectionControls();
                     updateEmptyState();
                     Toast.makeText(context, e.getMessage(), Toast.LENGTH_LONG).show();
                 });
@@ -454,20 +548,27 @@ public class BlockerFragment extends Fragment {
         });
     }
 
-    @Nullable
-    private JSONObject buildSpecJson() throws Exception {
-        JSONArray rulesArray = new JSONArray();
-
+    private Map<String, DeepLinkRule> selectedSchemes() {
+        Map<String, DeepLinkRule> selected = new LinkedHashMap<>();
         for (BlockerGroup group : groups) {
             for (DeepLinkRule rule : group.getRules()) {
                 if (rule.isSelected()) {
-                    rulesArray.put(rule.toJson());
+                    selected.putIfAbsent(rule.getScheme(), rule);
                 }
             }
         }
+        return selected;
+    }
 
-        if (rulesArray.length() == 0) {
+    @Nullable
+    private JSONObject buildSpecJson() throws Exception {
+        Map<String, DeepLinkRule> selected = selectedSchemes();
+        if (selected.isEmpty()) {
             return null;
+        }
+        JSONArray rulesArray = new JSONArray();
+        for (DeepLinkRule rule : selected.values()) {
+            rulesArray.put(rule.toJson());
         }
 
         JSONObject root = new JSONObject();
@@ -503,34 +604,32 @@ public class BlockerFragment extends Fragment {
     }
 
     private static List<DeepLinkRule> loadCustomRules(Context context, String customLabel) {
-        List<DeepLinkRule> result = new ArrayList<>();
+        Map<String, DeepLinkRule> rules = new LinkedHashMap<>();
         String json = SharedPreferencesUtils.getStr(context, Constants.BLOCKER_CUSTOM_RULES);
         if (TextUtils.isEmpty(json)) {
-            return result;
+            return new ArrayList<>();
         }
 
         try {
             JSONArray array = new JSONArray(json);
             for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                DeepLinkRule rule = new DeepLinkRule(
-                        CUSTOM_GROUP_PACKAGE,
-                        customLabel,
-                        "",
-                        obj.optString("scheme", ""),
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
-                );
+                JSONObject obj = array.optJSONObject(i);
+                if (obj == null) continue;
+                String scheme = BlockerScheme.normalize(obj.optString("scheme", ""));
+                if (scheme.isEmpty()) continue;
+                DeepLinkRule rule = rules.get(scheme);
+                if (rule != null) {
+                    rule.setSelected(rule.isSelected() || obj.optBoolean("selected", true));
+                    continue;
+                }
+                rule = new DeepLinkRule(CUSTOM_GROUP_PACKAGE, customLabel, scheme);
                 rule.setSelected(obj.optBoolean("selected", true));
-                result.add(rule);
+                rules.put(scheme, rule);
             }
         } catch (Exception ignored) {
         }
 
-        return result;
+        return new ArrayList<>(rules.values());
     }
 
     private void saveCustomRules(List<DeepLinkRule> rules) {

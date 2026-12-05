@@ -1,17 +1,27 @@
 package com.fourtwo.hookintent.service;
 
 import android.app.*;
+import android.annotation.SuppressLint;
 import android.content.*;
+import android.content.res.Configuration;
+import android.graphics.Insets;
 import android.graphics.PixelFormat;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.os.*;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.*;
 import android.widget.*;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 import androidx.lifecycle.Observer;
 import com.fourtwo.hookintent.MainActivity;
 import com.fourtwo.hookintent.R;
+import com.fourtwo.hookintent.data.CaptureRepository;
+import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.manager.CaptureMonitor;
 import com.fourtwo.hookintent.manager.HookStatusManager;
 import com.fourtwo.hookintent.utils.AppDialogs;
@@ -19,7 +29,11 @@ import com.fourtwo.hookintent.utils.AppDialogs;
 /** User-started capture session. Binding keeps the receive endpoint alive without a visible Activity. */
 public class CaptureSessionService extends Service {
     public static final String STOP = "capture.stop", PAUSE = "capture.pause";
+    private static final String RESUME = "capture.resume";
     private static final int NOTIFICATION = 1700;
+    private static final int DEFAULT_MONITOR_WIDTH_DP = 232;
+    private static final int MIN_MONITOR_WIDTH_DP = 170;
+    private static final float MONITOR_ASPECT = 1.6f;
     private static CaptureSessionService instance;
     private static boolean mainVisible;
     private final ServiceConnection receiver = new ServiceConnection() {
@@ -28,23 +42,26 @@ public class CaptureSessionService extends Service {
     };
     private boolean bound;
     private WindowManager windows;
-    private View overlay;
-    private TextView summary, status;
-    private Button pause;
+    private CaptureRepository repository;
+    private CaptureOverlayPanel overlay;
+    private CaptureOverlayResizePreview resizePreview;
+    private AlertDialog clearDialog;
+    private final Observer<CaptureRepository.MonitorPage> panelObserver = this::renderOverlay;
     private final Observer<CaptureMonitor.Snapshot> recordsObserver = value -> update();
     private final Observer<Boolean> stateObserver = value -> {
-        if (!Boolean.TRUE.equals(value)) {
+        if (!HookStatusManager.hasOpenSession()) {
             hideOverlay();
             stopForeground(true);
             stopSelf();
-        } else update();
+            return;
+        }
+        update();
+        renderOverlay(repository.monitorItems().getValue());
     };
     private final Observer<Integer> connectionObserver = value -> update();
     private boolean starting = true;
-    public static boolean isRunning() { return instance != null; }
-
     public static void refresh(Context context) {
-        if (HookStatusManager.isHook()) {
+        if (HookStatusManager.hasOpenSession()) {
             try { ContextCompat.startForegroundService(context, new Intent(context, CaptureSessionService.class)); }
             catch (RuntimeException error) {
                 HookStatusManager.setHook(false);
@@ -72,6 +89,7 @@ public class CaptureSessionService extends Service {
         startForeground(NOTIFICATION, notification());
         bound = bindService(new Intent(this, MessengerService.class), receiver, BIND_AUTO_CREATE);
         windows = getSystemService(WindowManager.class);
+        repository = CaptureRepository.get(this);
         starting = false;
         CaptureMonitor.changes().observeForever(recordsObserver);
         HookStatusManager.state().observeForever(stateObserver);
@@ -79,9 +97,12 @@ public class CaptureSessionService extends Service {
     }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        if (STOP.equals(action) || PAUSE.equals(action) || !HookStatusManager.isHook()) {
+        if (STOP.equals(action) || PAUSE.equals(action) || !HookStatusManager.hasOpenSession()) {
             HookStatusManager.setHook(false);
-            hideOverlay(); stopForeground(true); stopSelf(); return START_NOT_STICKY;
+            return START_NOT_STICKY;
+        }
+        if (RESUME.equals(action) && !HookStatusManager.isHook()) {
+            HookStatusManager.toggleMonitorCapture();
         }
         update();
         return START_STICKY;
@@ -92,7 +113,7 @@ public class CaptureSessionService extends Service {
     }
     private PendingIntent open() {
         return PendingIntent.getActivity(this, 1700, new Intent(this, MainActivity.class)
-                        .putExtra("show_latest_capture", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     private String description() {
@@ -105,83 +126,308 @@ public class CaptureSessionService extends Service {
         return text;
     }
     private Notification notification() {
+        boolean capturing = HookStatusManager.isHook();
+        int title = R.string.capture_stopped;
+        if (capturing) title = R.string.capture_running;
+        else if (HookStatusManager.hasOpenSession()) title = R.string.capture_overlay_paused;
         return new NotificationCompat.Builder(this, "capture").setSmallIcon(R.drawable.capture)
-                .setContentTitle(getString(HookStatusManager.isHook() ? R.string.capture_running : R.string.capture_stopped))
+                .setContentTitle(getString(title))
                 .setContentText(description()).setContentIntent(open()).setOngoing(true).setOnlyAlertOnce(true)
-                .addAction(0, getString(HookStatusManager.isHook() ? R.string.capture_pause : R.string.capture_resume), control(PAUSE))
+                .addAction(0, getString(capturing ? R.string.capture_pause : R.string.capture_resume),
+                        control(capturing ? PAUSE : RESUME))
                 .addAction(0, getString(R.string.capture_stop), control(STOP)).build();
     }
     private void update() {
         if (starting) return;
-        if (!HookStatusManager.isHook()) { hideOverlay(); return; }
+        if (!HookStatusManager.hasOpenSession()) { hideOverlay(); return; }
+        boolean monitorAvailable = monitorEnabled(this) && Settings.canDrawOverlays(this);
+        if (!monitorAvailable && !HookStatusManager.isHook()) {
+            HookStatusManager.setHook(false);
+            return;
+        }
         getSystemService(NotificationManager.class).notify(NOTIFICATION, notification());
-        if (!mainVisible && monitorEnabled(this) && Settings.canDrawOverlays(this)) showOverlay();
+        if (!mainVisible && monitorAvailable) showOverlay();
         else hideOverlay();
-        if (overlay != null) {
-            summary.setText(description());
-            status.setText(getString(HookStatusManager.isHook() ? R.string.capture_running : R.string.capture_stopped));
-            pause.setText(getString(HookStatusManager.isHook() ? R.string.capture_pause : R.string.capture_resume));
+    }
+
+    private void renderOverlay(CaptureRepository.MonitorPage page) {
+        if (overlay != null && resizePreview == null && page != null) {
+            overlay.render(HookStatusManager.isHook(), page.items, page.hasMore);
         }
     }
+
     private void showOverlay() {
         if (overlay != null || windows == null) return;
-        Context themed = AppDialogs.context(this);
-        LinearLayout content = AppDialogs.content(themed);
-        content.setPadding(dp(16), dp(12), dp(16), dp(8));
-        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-        background.setColor(ContextCompat.getColor(themed, R.color.dialog_surface));
-        background.setCornerRadius(dp(16)); background.setStroke(dp(1), ContextCompat.getColor(themed,R.color.dialog_border));
-        content.setBackground(background);
-        status = new TextView(themed); status.setTextAppearance(themed,R.style.TextAppearance_HookIntent_DialogBody);
-        status.setTypeface(null, android.graphics.Typeface.BOLD);
-        content.addView(status);
-        summary = new TextView(themed); summary.setTextAppearance(themed,R.style.TextAppearance_HookIntent_DialogBody);
-        summary.setMaxLines(3); content.addView(summary);
-        LinearLayout buttons = new LinearLayout(themed);
-        pause = new Button(themed, null, 0, R.style.Widget_HookIntent_DialogNegativeButton);
-        pause.setOnClickListener(v -> HookStatusManager.setHook(this, false));
-        Button view = new Button(themed, null, 0, R.style.Widget_HookIntent_DialogNegativeButton);
-        view.setText(R.string.capture_view_latest);
-        view.setOnClickListener(v -> { try { open().send(); } catch (PendingIntent.CanceledException ignored) { } });
-        Button close = new Button(themed, null, 0, R.style.Widget_HookIntent_DialogNegativeButton);
-        close.setText("×"); close.setContentDescription(getString(R.string.capture_monitor_hide));
-        close.setOnClickListener(v -> monitorEnabled(this, false));
-        buttons.addView(pause, new LinearLayout.LayoutParams(0,-2,1));
-        buttons.addView(view, new LinearLayout.LayoutParams(0,-2,1.5f));
-        buttons.addView(close, new LinearLayout.LayoutParams(dp(48),-2));
-        content.addView(buttons);
-        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(dp(280),WindowManager.LayoutParams.WRAP_CONTENT,
-                Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        layout.gravity = Gravity.TOP | Gravity.START;
-        layout.x = getSharedPreferences("capture_control",0).getInt("monitor_x",dp(12));
-        layout.y = getSharedPreferences("capture_control",0).getInt("monitor_y",dp(130));
-        status.setPadding(0,dp(4),0,dp(8));
-        status.setOnTouchListener(new View.OnTouchListener() {
-            float x,y; int startX,startY;
-            @Override public boolean onTouch(View v, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                    x=event.getRawX();y=event.getRawY();startX=layout.x;startY=layout.y;return true;
+        CaptureOverlayPanel content = new CaptureOverlayPanel(this, new CaptureOverlayPanel.Actions() {
+            @Override public void onToggleCapture() { HookStatusManager.toggleMonitorCapture(); }
+            @Override public void onClear() { confirmClear(); }
+            @Override public void onOpenDetails(ItemData item) { CaptureOverlayReplay.openDetails(CaptureSessionService.this, item); }
+            @Override public void onEdit(ItemData item) { CaptureOverlayReplay.edit(CaptureSessionService.this, item); }
+            @Override public void onRemove(ItemData item) { repository.remove(item); }
+            @Override public void onLoadMore() { repository.loadMoreMonitorItems(); }
+        });
+        int logicalWidth = dp(DEFAULT_MONITOR_WIDTH_DP);
+        content.setLogicalSize(logicalWidth, heightForWidth(logicalWidth));
+        SharedPreferences settings = getSharedPreferences("capture_control", MODE_PRIVATE);
+        Rect area = monitorArea();
+        int width = monitorWidth(Math.round(settings.getFloat("monitor_width_dp", DEFAULT_MONITOR_WIDTH_DP) * density()),
+                area.width(), area.height());
+        int height = heightForWidth(width);
+        WindowManager.LayoutParams layout = new WindowManager.LayoutParams(width, height,
+                overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        layout.gravity = Gravity.TOP | Gravity.LEFT;
+        layout.setTitle("JumpReplay capture monitor");
+        layout.x = clamp(settings.getInt("monitor_x", dp(12)), area.left, area.right - width);
+        layout.y = clamp(settings.getInt("monitor_y", dp(130)), area.top, area.bottom - height);
+        installGesture(content, content.dragHandle(), layout, Motion.MOVE);
+        installGesture(content, content.resizeHandle(true), layout, Motion.RESIZE_LEFT);
+        installGesture(content, content.resizeHandle(false), layout, Motion.RESIZE_RIGHT);
+        try {
+            windows.addView(content, layout);
+            overlay = content;
+            repository.monitorItems().observeForever(panelObserver);
+        } catch (RuntimeException error) {
+            monitorEnabled(this, false);
+        }
+    }
+
+    private Rect monitorArea() {
+        Point space = new Point();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowMetrics metrics = windows.getCurrentWindowMetrics();
+            Insets system = metrics.getWindowInsets().getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            space.set(metrics.getBounds().width() - system.left - system.right,
+                    metrics.getBounds().height() - system.top - system.bottom);
+        } else {
+            windows.getDefaultDisplay().getSize(space);
+            Configuration configuration = getResources().getConfiguration();
+            if (configuration.screenWidthDp > 0) space.x = Math.min(space.x, dp(configuration.screenWidthDp));
+            if (configuration.screenHeightDp > 0) space.y = Math.min(space.y, dp(configuration.screenHeightDp));
+        }
+        int margin = dp(8);
+        int insetX = Math.min(margin, Math.max(0, (space.x - 1) / 2));
+        int insetY = Math.min(margin, Math.max(0, (space.y - 1) / 2));
+        return new Rect(insetX, insetY, Math.max(insetX + 1, space.x - insetX),
+                Math.max(insetY + 1, space.y - insetY));
+    }
+
+    private enum Motion { MOVE, RESIZE_LEFT, RESIZE_RIGHT }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void installGesture(CaptureOverlayPanel content, View handle, WindowManager.LayoutParams layout, Motion motion) {
+        boolean movesWindow = motion == Motion.MOVE;
+        boolean left = motion == Motion.RESIZE_LEFT;
+        int touchSlop = ViewConfiguration.get(content.getContext()).getScaledTouchSlop();
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY;
+            private Rect area;
+            private final Rect start = new Rect();
+            private int pointerId;
+            private boolean dragging;
+            private boolean previewAttempted;
+
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        if (resizePreview != null) {
+                            discardResizePreview();
+                            renderOverlay(repository.monitorItems().getValue());
+                        }
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        pointerId = event.getPointerId(0);
+                        area = monitorArea();
+                        start.set(layout.x, layout.y, layout.x + layout.width, layout.y + layout.height);
+                        dragging = false;
+                        previewAttempted = false;
+                        if (!movesWindow) content.setResizeHighlight(left, true);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                    case MotionEvent.ACTION_UP:
+                        if (area == null) return false;
+                        if (event.getPointerId(0) != pointerId) {
+                            cancelGesture();
+                            return true;
+                        }
+                        float dx = event.getRawX() - downX;
+                        float dy = event.getRawY() - downY;
+                        boolean released = event.getActionMasked() == MotionEvent.ACTION_UP;
+                        dragging |= Math.max(Math.abs(dx), Math.abs(dy)) > touchSlop;
+                        if (movesWindow) {
+                            int x = clamp(start.left + Math.round(dx), area.left, area.right - start.width());
+                            int y = clamp(start.top + Math.round(dy), area.top, area.bottom - start.height());
+                            setOverlayFrame(content, layout, x, y, start.width(), start.height());
+                        } else if (dragging) {
+                            updateResize(dx, dy, released);
+                        }
+                        if (released) {
+                            if (!movesWindow) content.setResizeHighlight(left, false);
+                            if (layout.x != start.left || layout.y != start.top || layout.width != start.width()) {
+                                saveMonitorFrame(layout, layout.width != start.width());
+                            }
+                            area = null;
+                        }
+                        return true;
+                    case MotionEvent.ACTION_POINTER_UP:
+                        if (event.getPointerId(event.getActionIndex()) == pointerId) cancelGesture();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        cancelGesture();
+                        return true;
+                    default:
+                        return false;
                 }
-                if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    int width=getResources().getDisplayMetrics().widthPixels, height=getResources().getDisplayMetrics().heightPixels;
-                    layout.x=Math.max(0,Math.min(width-dp(280),startX+(int)(event.getRawX()-x)));
-                    layout.y=Math.max(0,Math.min(height-content.getHeight(),startY+(int)(event.getRawY()-y)));
-                    if (overlay != null) windows.updateViewLayout(overlay,layout); return true;
+            }
+
+            private void updateResize(float dx, float dy, boolean released) {
+                int edge = left ? start.right : start.left;
+                int horizontalSpace = left ? edge - area.left : area.right - edge;
+                int verticalSpace = area.bottom - start.top;
+                int desired = start.width() + Math.round(CaptureOverlayResizePreview.widthDelta(
+                        left ? -dx : dx, dy / MONITOR_ASPECT));
+                int width = monitorWidth(desired, horizontalSpace, verticalSpace);
+                int height = heightForWidth(width);
+                if (released) {
+                    CaptureOverlayResizePreview active = resizePreview;
+                    if (active != null) {
+                        active.finish(width, height, () -> {
+                            if (resizePreview == active) {
+                                resizePreview = null;
+                                renderOverlay(repository.monitorItems().getValue());
+                            }
+                        });
+                    }
+                    setOverlayFrame(content, layout, left ? edge - width : edge, start.top, width, height);
+                    return;
                 }
-                if (event.getAction() == MotionEvent.ACTION_UP) {
-                    getSharedPreferences("capture_control",0).edit().putInt("monitor_x",layout.x).putInt("monitor_y",layout.y).apply();
-                    return true;
+                if (!previewAttempted) {
+                    previewAttempted = true;
+                    int envelopeWidth = monitorWidth(Integer.MAX_VALUE, horizontalSpace, verticalSpace);
+                    try {
+                        resizePreview = new CaptureOverlayResizePreview(windows, content, layout, envelopeWidth,
+                                heightForWidth(envelopeWidth), left, width, height);
+                    } catch (RuntimeException error) {
+                        Log.w("CaptureSessionService", "Could not open monitor resize preview", error);
+                    }
                 }
-                return false;
+                if (resizePreview != null) resizePreview.update(width, height);
+            }
+
+            private void cancelGesture() {
+                if (area == null) return;
+                if (movesWindow) {
+                    setOverlayFrame(content, layout, start.left, start.top, start.width(), start.height());
+                } else {
+                    content.setResizeHighlight(left, false);
+                    discardResizePreview();
+                    renderOverlay(repository.monitorItems().getValue());
+                }
+                area = null;
             }
         });
-        try { windows.addView(content,layout); overlay=content; }
-        catch (RuntimeException error) { monitorEnabled(this,false); }
+        if (!movesWindow) {
+            addResizeAction(content, handle, layout, motion, R.string.capture_overlay_enlarge, dp(24));
+            addResizeAction(content, handle, layout, motion, R.string.capture_overlay_shrink, -dp(24));
+        }
     }
-    private int dp(int value) { return AppDialogs.dp(this,value); }
+
+    private void addResizeAction(CaptureOverlayPanel content, View handle, WindowManager.LayoutParams layout,
+                                 Motion motion, int action, int delta) {
+        ViewCompat.addAccessibilityAction(handle, content.getContext().getString(action), (view, args) -> {
+            int originalWidth = layout.width;
+            int edge = motion == Motion.RESIZE_LEFT ? layout.x + layout.width : layout.x;
+            resizeMonitor(content, layout, monitorArea(), motion, edge, layout.y, layout.width + delta);
+            if (layout.width != originalWidth) saveMonitorFrame(layout, true);
+            return true;
+        });
+    }
+
+    private void resizeMonitor(CaptureOverlayPanel content, WindowManager.LayoutParams layout, Rect area,
+                               Motion motion, int edge, int top, int requestedWidth) {
+        boolean left = motion == Motion.RESIZE_LEFT;
+        int space = left ? edge - area.left : area.right - edge;
+        int width = monitorWidth(requestedWidth, space, area.bottom - top);
+        int x = left ? edge - width : edge;
+        setOverlayFrame(content, layout, x, top, width, heightForWidth(width));
+    }
+
+    private static int heightForWidth(int width) { return Math.round(width * MONITOR_ASPECT); }
+
+    private int monitorWidth(int requested, int horizontalSpace, int verticalSpace) {
+        int max = Math.max(1, Math.min(horizontalSpace, (int) (verticalSpace / MONITOR_ASPECT)));
+        return clamp(requested, Math.min(dp(MIN_MONITOR_WIDTH_DP), max), max);
+    }
+
+    private static int clamp(int value, int minimum, int maximum) {
+        return Math.max(minimum, Math.min(value, maximum));
+    }
+
+    private void setOverlayFrame(CaptureOverlayPanel content, WindowManager.LayoutParams layout,
+                                 int x, int y, int width, int height) {
+        if (overlay != content || (layout.x == x && layout.y == y && layout.width == width && layout.height == height)) return;
+        layout.x = x;
+        layout.y = y;
+        layout.width = width;
+        layout.height = height;
+        windows.updateViewLayout(content, layout);
+    }
+
+    private void saveMonitorFrame(WindowManager.LayoutParams layout, boolean saveWidth) {
+        SharedPreferences.Editor change = getSharedPreferences("capture_control", MODE_PRIVATE).edit()
+                .putInt("monitor_x", layout.x).putInt("monitor_y", layout.y);
+        if (saveWidth) change.putFloat("monitor_width_dp", layout.width / density());
+        change.apply();
+    }
+
+    private void confirmClear() {
+        if (overlay == null || clearDialog != null) return;
+        AlertDialog dialog = AppDialogs.builder(this)
+                .setTitle(R.string.capture_overlay_clear_title)
+                .setMessage(R.string.capture_overlay_clear_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.capture_overlay_clear_title, (unused, which) -> repository.clearMonitorItems())
+                .create();
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.setType(overlayType());
+        dialog.setOnDismissListener(unused -> clearDialog = null);
+        try {
+            clearDialog = dialog;
+            dialog.show();
+        } catch (RuntimeException error) {
+            clearDialog = null;
+        }
+    }
+
+    private static int overlayType() {
+        return Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private float density() { return getResources().getDisplayMetrics().density; }
+
+    private int dp(int value) { return AppDialogs.dp(this, value); }
+
     private void hideOverlay() {
-        if (overlay != null) { try { windows.removeView(overlay); } catch (IllegalArgumentException ignored) { } overlay=null; }
+        if (clearDialog != null) clearDialog.dismiss();
+        discardResizePreview();
+        if (overlay == null) return;
+        repository.monitorItems().removeObserver(panelObserver);
+        CaptureOverlayPanel previous = overlay;
+        overlay = null;
+        try { windows.removeViewImmediate(previous); } catch (IllegalArgumentException ignored) { }
+    }
+
+    private void discardResizePreview() {
+        CaptureOverlayResizePreview active = resizePreview;
+        resizePreview = null;
+        if (active != null) active.dispose();
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        hideOverlay();
+        update();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public void onDestroy() {
@@ -189,6 +435,9 @@ public class CaptureSessionService extends Service {
         CaptureMonitor.changes().removeObserver(recordsObserver);
         HookStatusManager.state().removeObserver(stateObserver);
         MessengerService.connectionCount.removeObserver(connectionObserver);
+        if (HookStatusManager.hasOpenSession() && !HookStatusManager.isHook()) {
+            HookStatusManager.setHook(false);
+        }
         hideOverlay();
         if (bound) unbindService(receiver);
         instance=null;

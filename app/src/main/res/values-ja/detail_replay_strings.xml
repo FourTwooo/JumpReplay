@@ -7,4 +7,24 @@
     <string name="detail_copy_scheme_uri">Scheme URI をコピー</string>
     <string name="detail_copy_am_command">am コマンドをコピー</string>
     <string name="detail_open_interceptor">Intent インターセプターを開く</string>
+    <string name="detail_capture_stage">取得段階</string>
+    <string name="detail_capture_requested">起動リクエスト</string>
+    <string name="detail_capture_delivered">Activity に配信済み</string>
+    <string name="detail_capture_pending_created">PendingIntent の作成</string>
+    <string name="detail_capture_pending_triggered">PendingIntent の実行要求</string>
+    <string name="detail_capture_pending_observation">これは PendingIntent の作成または実行要求の記録です。再実行やエクスポートには、実際に配信された Intent の記録を使用してください。</string>
+    <string name="detail_capture_pending_preview">候補の Intent URI（確認用）</string>
+    <string name="detail_payload_checking">保存した Intent の内容を確認しています…</string>
+    <string name="detail_payload_full">完全な Intent を保存済み</string>
+    <string name="detail_payload_uri_only">Intent URI のみ。URI に含まれるパラメーターで試行できます。</string>
+    <string name="detail_payload_metadata_only">取得した項目のみ。再実行できません。</string>
+    <string name="detail_payload_with_uri">%1$s · %2$s</string>
+    <string name="detail_payload_uri_available">URI をコピー可能</string>
+    <string name="detail_payload_uri_unavailable">URI を利用できません</string>
+    <string name="detail_payload_uri_lossy">URI では一部の内容が省略されています</string>
+    <string name="detail_payload_parcel_error">完全な Intent の保存または読み込みエラー</string>
+    <string name="detail_payload_parcel_unreadable">保存した Intent を読み込めませんでした。</string>
+    <string name="detail_payload_uri_error">Intent URI の生成または読み込みエラー</string>
+    <string name="detail_payload_extras_error">パラメーターのプレビュー読み込みエラー</string>
+    <string name="detail_payload_am_lossy">am コマンドでは一部の項目や未対応のパラメーターが省略される場合があります。</string>
 </resources>

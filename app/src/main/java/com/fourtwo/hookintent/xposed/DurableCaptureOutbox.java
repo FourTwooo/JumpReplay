@@ -3,6 +3,7 @@ package com.fourtwo.hookintent.xposed;
 import android.content.Context;
 import android.os.Bundle;
 import com.fourtwo.hookintent.base.JsonHandler;
+import com.fourtwo.hookintent.service.CaptureDiagnostics;
 import com.fourtwo.hookintent.service.MessengerClient;
 import com.fourtwo.hookintent.service.MessengerService;
 import java.io.File;
@@ -150,7 +151,7 @@ public final class DurableCaptureOutbox {
                     waiting = false;
                     if (result.getInt("resultCode") != 1) {
                         frame = 0;
-                        report(new IOException("Capture frame rejected: " + result.getString("resultData")));
+                        report(CaptureDiagnostics.DELIVERY_ERROR, new IOException("Capture frame rejected: " + result.getString("resultData")));
                         return;
                     }
                     frame++;
@@ -162,13 +163,18 @@ public final class DurableCaptureOutbox {
                 }); }
                 @Override public void onError(Exception error) { worker.execute(() -> {
                     waiting = false;
-                    report(error); // The exact same frame remains on disk for retry.
+                    report(CaptureDiagnostics.DELIVERY_ERROR, error); // The exact same frame remains on disk for retry.
                 }); }
             });
         } catch (Exception error) { waiting = false; report(error); }
     }
 
     private void report(Exception error) {
+        report(CaptureDiagnostics.QUEUE_ERROR, error);
+    }
+
+    private void report(String code, Exception error) {
+        client.reportCaptureUploadError(code);
         try { errors.accept(error); }
         catch (RuntimeException callbackError) { android.util.Log.w("CaptureOutbox", "Error callback failed", callbackError); }
     }

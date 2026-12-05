@@ -7,4 +7,24 @@
     <string name="detail_copy_scheme_uri">复制 Scheme URI</string>
     <string name="detail_copy_am_command">复制 am 命令</string>
     <string name="detail_open_interceptor">转到意图拦截器</string>
+    <string name="detail_capture_stage">捕获阶段</string>
+    <string name="detail_capture_requested">发起请求</string>
+    <string name="detail_capture_delivered">已送达 Activity</string>
+    <string name="detail_capture_pending_created">创建 PendingIntent</string>
+    <string name="detail_capture_pending_triggered">触发 PendingIntent</string>
+    <string name="detail_capture_pending_observation">这条记录来自 PendingIntent 的创建或触发。请使用实际送达的 Intent 记录来重放或导出。</string>
+    <string name="detail_capture_pending_preview">候选 Intent URI（仅供查看）</string>
+    <string name="detail_payload_checking">正在检查保存的 Intent 载荷…</string>
+    <string name="detail_payload_full">已保存完整 Intent</string>
+    <string name="detail_payload_uri_only">仅有 Intent URI，可用其中的参数试跑</string>
+    <string name="detail_payload_metadata_only">仅有捕获字段，无法重放</string>
+    <string name="detail_payload_with_uri">%1$s · %2$s</string>
+    <string name="detail_payload_uri_available">URI 可复制</string>
+    <string name="detail_payload_uri_unavailable">URI 不可用</string>
+    <string name="detail_payload_uri_lossy">URI 省略了部分内容</string>
+    <string name="detail_payload_parcel_error">完整 Intent 保存或读取失败</string>
+    <string name="detail_payload_parcel_unreadable">保存的 Intent 快照无法读取。</string>
+    <string name="detail_payload_uri_error">Intent URI 生成或读取失败</string>
+    <string name="detail_payload_extras_error">参数预览读取失败</string>
+    <string name="detail_payload_am_lossy">am 命令可能省略部分字段或不支持的参数。</string>
 </resources>

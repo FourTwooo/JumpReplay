@@ -18,12 +18,18 @@ public class DataConverter {
 
     @SuppressLint("SimpleDateFormat")
     public static Bundle convertIntentToBundle(Intent intent) {
+        return convertIntentToBundle(intent, true);
+    }
+
+    static Bundle convertIntentToBundle(Intent intent, boolean includeParcel) {
         Bundle bundle = new Bundle();
 
-        try {
-            bundle.putString(IntentPayloadCodec.KEY, IntentPayloadCodec.encode(intent));
-        } catch (RuntimeException e) {
-            bundle.putString("intent_parcel_error", e.getClass().getSimpleName() + ": " + e.getMessage());
+        if (includeParcel) {
+            try {
+                bundle.putString(IntentPayloadCodec.KEY, IntentPayloadCodec.encode(intent));
+            } catch (RuntimeException | LinkageError e) {
+                bundle.putString("intent_parcel_error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
         }
 
         bundle.putString("action", intent.getAction());
@@ -55,7 +61,7 @@ public class DataConverter {
                     Object value = extras.get(key);
                     extrasDetailMap.put("value", jsonValue(value));
                     extrasDetailMap.put("class", value != null ? value.getClass().getName() : "null");
-                } catch (RuntimeException e) {
+                } catch (RuntimeException | LinkageError e) {
                     extrasDetailMap.put("value", "<无法读取: " + e.getClass().getSimpleName() + ">");
                     extrasDetailMap.put("class", "unavailable");
                 }
@@ -63,7 +69,7 @@ public class DataConverter {
             }
             bundle.putSerializable("intentExtras", extrasList); // 使用 Serializable 存储 ArrayList<Map>
         }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             bundle.putString("intentExtras_error", e.getClass().getSimpleName() + ": " + e.getMessage());
         }
 

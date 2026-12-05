@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 
 import com.fourtwo.hookintent.base.DataConverter;
+import com.fourtwo.hookintent.base.IntentCapturePayload;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ItemData;
 
@@ -112,6 +113,24 @@ public class IntentLibraryTest {
         assertEquals(7, installed.versionCode);
         assertEquals("version-7", installed.versionName);
         assertEquals(TARGET, installed.applicationInfo.packageName);
+    }
+
+    @Test public void pendingCandidatesAreNotIndexedAndLossyDeliveriesKeepTheirMetadata() {
+        Context context = RuntimeEnvironment.getApplication();
+        install(context, TARGET, 7, INSTALLED);
+        IntentLibrary library = IntentLibrary.get(context);
+        library.setEnabled(true);
+        Bundle candidate = delivered("candidate", 7, INSTALLED);
+        candidate.putString(IntentCapturePayload.STAGE, IntentCapturePayload.PENDING_CREATED);
+        ingest(library, candidate);
+        assertTrue(library.observations(TARGET, 7).isEmpty());
+
+        Bundle actual = delivered("observed", 7, INSTALLED);
+        actual.putBoolean(IntentCapturePayload.URI_LOSSY, true);
+        ingest(library, actual);
+        IntentLibrary.Observation sample = library.observations(TARGET, 7).get(0);
+        assertEquals("observed", sample.parameters.get(0).example);
+        assertNull(sample.intentUri);
     }
 
     @Test public void groupsDeclaredCapturedAndAliasedActivitiesWithoutDroppingHistoricalActivities() throws Exception {

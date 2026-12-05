@@ -23,6 +23,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -46,6 +47,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.adapter.IntentInterceptAdapter;
 import com.fourtwo.hookintent.base.DetailPayloadStore;
+import com.fourtwo.hookintent.base.IntentCapturePayload;
 import com.fourtwo.hookintent.base.IntentPayloadCodec;
 import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.data.IntentMatchItem;
@@ -58,6 +60,7 @@ import com.fourtwo.hookintent.replay.ReplayTasks;
 import com.fourtwo.hookintent.utils.LoadingOverlay;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
 import com.fourtwo.hookintent.utils.ShortcutHelper;
+import com.fourtwo.hookintent.utils.ShortcutLaunchCoordinator;
 import com.google.android.material.textfield.TextInputEditText;
 
 import java.io.InputStream;
@@ -75,7 +78,9 @@ import com.fourtwo.hookintent.utils.IntentReplay;
 import com.fourtwo.hookintent.utils.ShortcutParameterReplacer;
 import java.util.concurrent.Executors;
 
-public class IntentIntercept extends AppCompatActivity implements IntentInterceptAdapter.OnIntentMatchClickListener {
+public class IntentIntercept extends AppCompatActivity {
+    public static final String PRIVILEGED_PREFERENCE = "interceptIsRoot";
+    public static final String MODE_PREFERENCE = "interceptReplayMode";
     private static final String TAG = "IntentIntercept";
 
     private ActivityIntentInterceptBinding binding; // 主布局绑定
@@ -93,8 +98,6 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
     private Future<?> iconTask;
     private LoadingOverlay iconLoadingOverlay;
     private String originalUrlText; // 用于存储初始 URL 内容
-
-    private IntentInterceptAdapter adapter;
 
     private ActivityResultLauncher<String> filePickerLauncher; // 文件选择器
     private AlertDialog iconSelectionDialog;                  // 图标选择对话框
@@ -127,13 +130,15 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
         }
 
         contentBinding = ContentInterceptMainBinding.bind(binding.getRoot().findViewById(R.id.content_main));
+        contentBinding.recyclerView.setLayoutManager(new LinearLayoutManager(this));
 
-        contentBinding.enableFeatureCheckbox.setChecked(SharedPreferencesUtils.getBoolean(this, "interceptIsRoot"));
+        contentBinding.enableFeatureCheckbox.setChecked(SharedPreferencesUtils.getBoolean(this, PRIVILEGED_PREFERENCE));
 
         contentBinding.enableFeatureCheckbox.setOnCheckedChangeListener((buttonView, isChecked1) -> {
             // 将复选框状态存入 SharedPreferences
-            SharedPreferencesUtils.putBoolean(this, "interceptIsRoot", isChecked1);
+            SharedPreferencesUtils.putBoolean(this, PRIVILEGED_PREFERENCE, isChecked1);
         });
+        configureReplayMode();
 
         if (savedInstanceState != null && savedInstanceState.getString("editor_draft_token") != null)
             getIntent().putExtra(DetailPayloadStore.EXTRA_TOKEN, savedInstanceState.getString("editor_draft_token"));
@@ -193,13 +198,31 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        cancelPendingSend();
-        binding.btnReloadIntent.setEnabled(true);
         setIntent(intent);
         handleIncomingIntent(intent);
     }
 
     private boolean isUiAlive() { return !isFinishing() && !isDestroyed(); }
+
+    private void configureReplayMode() {
+        Spinner modes = contentBinding.dropdownSpinner;
+        String saved = SharedPreferencesUtils.getStr(this, MODE_PREFERENCE);
+        for (int i = 0; i < modes.getCount(); i++) {
+            if (Objects.equals(saved, ShortcutLaunchCoordinator.canonicalSelection(modes.getItemAtPosition(i).toString()))) {
+                modes.setSelection(i);
+                break;
+            }
+        }
+        modes.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                String choice = parent.getItemAtPosition(position).toString();
+                SharedPreferencesUtils.putStr(IntentIntercept.this, MODE_PREFERENCE,
+                        ShortcutLaunchCoordinator.canonicalSelection(choice));
+            }
+
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
 
     private Bitmap decodeIcon(Uri uri) throws Exception {
         BitmapFactory.Options options = new BitmapFactory.Options();
@@ -221,6 +244,8 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
     }
 
     private void handleIncomingIntent(Intent incoming) {
+        replayOrigin = new Bundle();
+        editorDraftToken = null;
         try {
             Intent detail = incoming.getParcelableExtra("DetailIntent");
             String detailText = incoming.getStringExtra("DetailData");
@@ -232,7 +257,15 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
                 detail = IntentPayloadCodec.decode(this, replayOrigin);
                 detailText = "Scheme".equals(saved.getCategory())
                         ? saved.getAppBundle().getString("scheme_raw_url") : saved.getUri();
-                if (detailText == null || detailText.isEmpty()) detailText = extractUrlFromIntent(detail);
+                if (detailText == null || detailText.isEmpty()) {
+                    if (replayOrigin.containsKey(IntentCapturePayload.URI_ERROR)) {
+                        // Text is a header preview. Sending it unedited uses the original opaque Intent.
+                        Intent header = detail.cloneFilter().setFlags(detail.getFlags());
+                        detailText = header.toUri(Intent.URI_INTENT_SCHEME);
+                    } else {
+                        detailText = extractUrlFromIntent(detail);
+                    }
+                }
             }
             if (detail != null) originalTarget = new Intent(detail);
             else if (detailText != null) originalTarget = Intent.parseUri(detailText, 0);
@@ -245,15 +278,15 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
                 }
             }
             originalUrlText = detailText != null ? detailText : extractUrlFromIntent(originalTarget);
-            contentBinding.urlTextView.setText(originalUrlText);
-            loadMatchingApps(originalTarget);
+            displayOriginalTarget();
         } catch (Exception error) {
             Log.e(TAG, "Cannot read incoming Intent", error);
             Toast.makeText(this, "Intent 内容无效：" + error.getMessage(), Toast.LENGTH_LONG).show();
+            replayOrigin = new Bundle();
+            editorDraftToken = null;
             originalTarget = new Intent(Intent.ACTION_VIEW);
             originalUrlText = "";
-            contentBinding.urlTextView.setText("");
-            loadMatchingApps(originalTarget);
+            displayOriginalTarget();
         }
     }
 
@@ -624,8 +657,7 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
                         replayOrigin = new Bundle(edited);
                         originalTarget = changed;
                         originalUrlText = edited.getString("uri", originalUrlText);
-                        contentBinding.urlTextView.setText(originalUrlText);
-                        loadMatchingApps(changed);
+                        displayOriginalTarget();
                     } catch (Exception error) {
                         throw new IllegalStateException("无法应用参数：" + error.getMessage(), error);
                     }
@@ -648,21 +680,48 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
     }
 
 
-    /**
-     * 处理 URL 输入框内容变化
-     */
-    private void handleUrlTextChange(String updatedText) {
-        // 显示或隐藏重置按钮
-        binding.resetButton.setVisibility(updatedText.equals(originalUrlText) ? View.GONE : View.VISIBLE);
+    private void displayOriginalTarget() {
+        contentBinding.urlTextView.setText(originalUrlText);
+        int generation = invalidateReplayInput();
+        if (!originalUrlText.trim().isEmpty()) loadMatchingApps(originalTarget, generation);
+    }
 
-        int generation = ++previewGeneration;
-        if (previewTask != null) uiHandler.removeCallbacks(previewTask);
-        if (previewClient != null) { previewClient.close(); previewClient = null; }
-        previewTask = () -> previewClient = ReplayTasks.fromText(this, replayOrigin,
-                updatedText, originalTarget, originalUrlText, (target, error) -> {
-                    if (!isUiAlive() || generation != previewGeneration) return;
-                    loadMatchingApps(error == null ? target : new Intent(Intent.ACTION_VIEW));
-                });
+    private int invalidateReplayInput() {
+        ++previewGeneration;
+        if (previewTask != null) {
+            uiHandler.removeCallbacks(previewTask);
+            previewTask = null;
+        }
+        if (previewClient != null) {
+            previewClient.close();
+            previewClient = null;
+        }
+        contentBinding.recyclerView.setAdapter(null);
+        contentBinding.urlInputLayout.setError(null);
+        cancelPendingSend();
+        binding.btnReloadIntent.setEnabled(true);
+        return previewGeneration;
+    }
+
+    private void handleUrlTextChange(String updatedText) {
+        binding.resetButton.setVisibility(updatedText.equals(originalUrlText) ? View.GONE : View.VISIBLE);
+        int generation = invalidateReplayInput();
+        previewTask = () -> {
+            previewTask = null;
+            previewClient = ReplayTasks.fromText(this, replayOrigin,
+                    updatedText, originalTarget, originalUrlText, (target, error) -> {
+                        if (!isUiAlive() || generation != previewGeneration) return;
+                        previewClient = null;
+                        if (error == null) {
+                            loadMatchingApps(target, generation);
+                        } else {
+                            String message = error instanceof URISyntaxException
+                                    ? ((URISyntaxException) error).getReason() : error.getMessage();
+                            contentBinding.urlInputLayout.setError(message == null
+                                    ? error.getClass().getSimpleName() : message);
+                        }
+                    });
+        };
         uiHandler.postDelayed(previewTask, 300);
     }
 
@@ -683,9 +742,8 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
                 });
     }
 
-    @Override
-    public void onIntentMatchClick(Intent intent) {
-        if (intent == null) return;
+    private void onIntentMatchClick(Intent intent, int generation) {
+        if (!isUiAlive() || generation != previewGeneration || intent == null) return;
         cancelPendingSend();
         binding.btnReloadIntent.setEnabled(true);
         launchReplay(intent, contentBinding.enableFeatureCheckbox.isChecked(),
@@ -731,7 +789,7 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
     /**
      * 动态加载符合的应用列表
      */
-    private void loadMatchingApps(Intent intent) {
+    private void loadMatchingApps(Intent intent, int generation) {
         PackageManager packageManager = getPackageManager();
         String currentPackageName = getPackageName();
 
@@ -746,10 +804,9 @@ public class IntentIntercept extends AppCompatActivity implements IntentIntercep
             }
         }
 
-        // 创建适配器并设置监听器
-        adapter = new IntentInterceptAdapter(this, items, this);
-        contentBinding.recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        contentBinding.recyclerView.setAdapter(adapter);
+        // Bind each row to the input revision that supplied its complete Intent.
+        contentBinding.recyclerView.setAdapter(new IntentInterceptAdapter(this, items,
+                selected -> onIntentMatchClick(selected, generation)));
     }
 
     /**

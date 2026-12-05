@@ -26,6 +26,7 @@ import androidx.navigation.Navigation;
 import androidx.navigation.ui.AppBarConfiguration;
 import androidx.navigation.ui.NavigationUI;
 
+import com.fourtwo.hookintent.base.DetailPayloadStore;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ReleaseInfo;
@@ -43,6 +44,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 public class MainActivity extends AppCompatActivity {
 
+    private static final String ACTION_OPEN_CAPTURE_DETAIL = "com.fourtwo.hookintent.action.OPEN_CAPTURE_DETAIL";
+    private static final String CAPTURE_DETAIL_SCHEME = "jumpreplay-capture-detail";
     private static final String TAG = "MainActivity";
 
     private final NetworkClient networkClient = new NetworkClient();
@@ -53,6 +56,13 @@ public class MainActivity extends AppCompatActivity {
 
     public static boolean isXposed() {
         return false;
+    }
+
+    public static Intent captureDetailIntent(Context context, String token) {
+        return new Intent(context, MainActivity.class)
+                .setAction(ACTION_OPEN_CAPTURE_DETAIL)
+                .setData(Uri.fromParts(CAPTURE_DETAIL_SCHEME, token, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
 
     @Override
@@ -125,12 +135,35 @@ public class MainActivity extends AppCompatActivity {
 
         initializeUIComponents();
         initializeDefaultConfigs();
-        openLatestCapture(getIntent());
 
         showLegalNoticeIfNeeded(() -> {
             refreshVersionHeader();
             checkForAppUpdate();
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        Intent request = getIntent();
+        if (request == null || !ACTION_OPEN_CAPTURE_DETAIL.equals(request.getAction())) return;
+        Uri target = request.getData();
+        request.setData(null);
+        if (target == null || !CAPTURE_DETAIL_SCHEME.equals(target.getScheme())) return;
+        String token = target.getSchemeSpecificPart();
+        if (!DetailPayloadStore.isToken(token)) return;
+
+        Bundle arguments = new Bundle();
+        arguments.putString(DetailPayloadStore.ARG_TOKEN, token);
+        binding.drawerLayout.closeDrawer(GravityCompat.START);
+        Navigation.findNavController(this, R.id.nav_host_fragment_content_main)
+                .navigate(R.id.nav_detail, arguments);
     }
 
     private void initializeDefaultConfigs() {
@@ -141,26 +174,6 @@ public class MainActivity extends AppCompatActivity {
         if (SharedPreferencesUtils.getStr(this, Constants.FLOAT_WINDOW_CONFIG) == null) {
             SharedPreferencesUtils.putStr(this, Constants.FLOAT_WINDOW_CONFIG, "{\"float_window\": true, \"my_float_window\": false}");
         }
-    }
-
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent); setIntent(intent); openLatestCapture(intent);
-    }
-    private void openLatestCapture(Intent intent) {
-        if (intent == null || !intent.getBooleanExtra("show_latest_capture", false)) return;
-        intent.removeExtra("show_latest_capture");
-        com.fourtwo.hookintent.data.CaptureRepository.get(this).latestDetail((token, error) -> {
-            if (isFinishing() || isDestroyed()) return;
-            NavController nav = Navigation.findNavController(this, R.id.nav_host_fragment_content_main);
-            if (token == null) {
-                nav.navigate(R.id.nav_home);
-                Toast.makeText(this, error == null ? "还没有收录记录" : error.getMessage(), Toast.LENGTH_LONG).show();
-            } else {
-                Bundle arguments = new Bundle();
-                arguments.putString(com.fourtwo.hookintent.base.DetailPayloadStore.ARG_TOKEN, token);
-                nav.navigate(R.id.nav_detail, arguments);
-            }
-        });
     }
 
     @SuppressLint("NonConstantResourceId")

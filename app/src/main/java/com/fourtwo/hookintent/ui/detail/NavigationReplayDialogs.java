@@ -25,17 +25,8 @@ final class NavigationReplayDialogs {
                 R.string.navigation_replay_error, editedArguments -> {
             ReplayFeedback.Attempt attempt = ReplayFeedback.begin(activity, feedbackKey);
             try {
-                Bundle capture = record.getAppBundle();
-                Intent foreground = activity.getPackageManager().getLaunchIntentForPackage(
-                        capture.getString("packageName", ""));
-                if (foreground == null) {
-                    throw new IllegalStateException(activity.getString(R.string.navigation_replay_missing_launcher));
-                }
-                NavigationReplayTransport.replayAfterLaunch(activity, capture, descriptor, editedArguments,
-                        () -> {
-                            activity.startActivity(foreground);
-                            attempt.sent();
-                        }, error -> {
+                NavigationReplayTransport.launchRecorded(activity, record.getAppBundle(), descriptor, editedArguments,
+                        attempt::sent, error -> {
                             if (error == null) attempt.confirmed();
                             else attempt.failed(error);
                             attempt.announce();
@@ -55,6 +46,11 @@ final class NavigationReplayDialogs {
 
     private static void editArguments(FragmentActivity activity, Bundle descriptor, @StringRes int confirm,
                                       @StringRes int errorResource, Consumer<Bundle> onEdited) {
+        editArguments(activity, descriptor, confirm, errorResource, onEdited, null);
+    }
+
+    static void editArguments(FragmentActivity activity, Bundle descriptor, @StringRes int confirm,
+                              @StringRes int errorResource, Consumer<Bundle> onEdited, Runnable onDismiss) {
         Bundle arguments = descriptor.getBundle("arguments");
         if (arguments == null) return;
         // The typed editor uses a local Intent to carry the argument draft.
@@ -66,6 +62,6 @@ final class NavigationReplayDialogs {
             } catch (RuntimeException error) {
                 ReplayTemplateDialogs.showError(activity, errorResource, error);
             }
-        });
+        }, onDismiss);
     }
 }

@@ -9,6 +9,8 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -37,10 +39,15 @@ import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
+
+    private static final ExecutorService ROUTE_LOOKUP = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private List<ItemData> mData;
     private List<ItemData> filteredData;
@@ -60,7 +67,7 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         ItemData item = filteredData.get(position);
 
-        holder.icon.setImageDrawable(item.getIcon());
+        bindIcon(holder, item);
         holder.appName.setText(item.getAppName());
         holder.item_from.setText(item.getItem_from());
         holder.item_data.setText(item.getItem_data());
@@ -147,6 +154,33 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
         });
     }
 
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        holder.cancelRouteLookup();
+        super.onViewRecycled(holder);
+    }
+
+    private void bindIcon(ViewHolder holder, ItemData item) {
+        holder.cancelRouteLookup();
+        holder.icon.setImageDrawable(item.getIcon());
+        holder.icon.setContentDescription(null);
+        if (!"Intent".equals(item.getCategory()) && !"Scheme".equals(item.getCategory())) return;
+
+        int request = holder.routeRequest;
+        Context context = holder.icon.getContext().getApplicationContext();
+        holder.routeLookup = ROUTE_LOOKUP.submit(() -> {
+            CaptureAppRoute route = CaptureAppRoute.resolve(context.getPackageManager(), item);
+            if (route == null) return;
+            MAIN.post(() -> {
+                if (holder.routeRequest != request) return;
+                Context themed = holder.icon.getContext();
+                holder.icon.setImageDrawable(new CaptureRouteDrawable(themed, route));
+                holder.icon.setContentDescription(themed.getString(
+                        R.string.capture_icon_route_direction, route.callerName, route.targetName));
+            });
+        });
+    }
+
     private void showPopupWindow(View view, ItemData item) {
         AlertDialog.Builder builder = AppDialogs.builder(view.getContext());
         builder.setTitle(item.getCategory())
@@ -210,6 +244,8 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
         ImageView icon;
+        private Future<?> routeLookup;
+        private int routeRequest;
         TextView appName, item_from, item_data, timestamp, dataSize, category;
 
         public ViewHolder(@NonNull View itemView) {
@@ -221,6 +257,13 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
             item_data = itemView.findViewById(R.id.package_name);
             timestamp = itemView.findViewById(R.id.timestamp);
             dataSize = itemView.findViewById(R.id.data_size);
+        }
+
+        private void cancelRouteLookup() {
+            routeRequest++;
+            if (routeLookup == null) return;
+            routeLookup.cancel(false);
+            routeLookup = null;
         }
     }
 }

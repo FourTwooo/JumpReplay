@@ -129,8 +129,12 @@ public class FloatWindowView extends LinearLayout {
 
         List<String> displayList = new ArrayList<>();
         for (Intent intent : newIntentList) {
-            // 将Intent转换为String显示
-            displayList.add(intent.toUri(Intent.URI_INTENT_SCHEME));
+            try {
+                displayList.add(intent.toUri(Intent.URI_INTENT_SCHEME));
+            } catch (RuntimeException | LinkageError failure) {
+                // One unreadable preview must not hide the remaining records or crash the app.
+                displayList.add(intent.cloneFilter().toString());
+            }
         }
 
         adapter.clear();

@@ -1,29 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="56dp"
+    android:background="@drawable/library_row_background"
     android:gravity="center_vertical"
+    android:minHeight="64dp"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:paddingStart="4dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="6dp">
 
-    <CheckBox
+    <com.google.android.material.checkbox.MaterialCheckBox
         android:id="@+id/check_group"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content" />
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:buttonTint="@null"
+        app:buttonCompat="@drawable/blocker_group_check"
+        app:useMaterialThemeColors="false" />
 
     <ImageView
         android:id="@+id/icon_group"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:layout_marginStart="6dp"
-        android:contentDescription="@null"
-        android:src="@mipmap/ic_launcher" />
+        android:layout_marginStart="4dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -31,22 +39,41 @@
             android:id="@+id/text_group_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:maxLines="1"
+            android:textColor="@color/screen_text"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/text_group_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:maxLines="2"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/screen_secondary"
             android:textSize="12sp" />
     </LinearLayout>
 
     <TextView
-        android:id="@+id/text_expand_indicator"
+        android:id="@+id/text_group_count"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="▶"
-        android:textSize="16sp" />
+        android:layout_marginStart="12dp"
+        android:fontFeatureSettings="tnum"
+        android:gravity="end"
+        android:importantForAccessibility="no"
+        android:maxLines="1"
+        android:textColor="@color/screen_secondary"
+        android:textSize="13sp" />
+
+    <ImageView
+        android:id="@+id/blocker_group_chevron"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="6dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/about_chevron" />
 
 </LinearLayout>

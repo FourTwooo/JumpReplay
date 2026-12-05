@@ -1,5 +1,6 @@
 package com.fourtwo.hookintent.replay;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.ComponentName;
 import android.content.Context;
@@ -18,6 +19,7 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 
 import com.fourtwo.hookintent.base.DataConverter;
+import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.service.MessengerService;
 
 import java.util.Objects;
@@ -108,6 +110,20 @@ public final class NavigationReplayTransport {
     public static void replayAfterLaunch(Context context, Bundle captureRecord, Bundle replayCall,
                                          Bundle editedArgs, Runnable launch, Consumer<Exception> completion) {
         begin(context, captureRecord, replayCall, editedArgs, Objects.requireNonNull(launch), null, completion);
+    }
+
+    public static void launchRecorded(Context context, Bundle captureRecord, Bundle replayCall,
+                                      Bundle arguments, Runnable started, Consumer<Exception> completion) {
+        replayAfterLaunch(context, captureRecord, replayCall, arguments, () -> {
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(
+                    captureRecord.getString("packageName", ""));
+            if (launch == null) {
+                throw new IllegalStateException(context.getString(R.string.navigation_replay_missing_launcher));
+            }
+            if (!(context instanceof Activity)) launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(launch);
+            started.run();
+        }, completion);
     }
 
     private static void begin(Context context, Bundle captureRecord, Bundle replayCall, Bundle editedArgs,

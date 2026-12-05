@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -763,7 +764,8 @@ final class FragmentTransactionReplay {
 
         Object containerView(Activity host, Object manager, int containerId) throws ReflectiveOperationException {
             Object owner = parent.get(manager);
-            View base = owner == null ? host.getWindow().getDecorView() : (View) view.invoke(owner);
+            Window window = host.getWindow();
+            View base = owner != null ? (View) view.invoke(owner) : window == null ? null : window.peekDecorView();
             View target = base == null ? null : base.findViewById(containerId);
             return target instanceof ViewGroup ? target : null;
         }

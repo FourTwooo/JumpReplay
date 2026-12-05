@@ -2,155 +2,222 @@ package com.fourtwo.hookintent.utils;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public final class BinaryXmlStringPoolPatcher {
 
     private static final int RES_STRING_POOL_TYPE = 0x0001;
+    private static final int RES_XML_TYPE = 0x0003;
+    private static final int RES_XML_START_ELEMENT_TYPE = 0x0102;
+    private static final int RES_XML_END_ELEMENT_TYPE = 0x0103;
+    private static final int UTF8_FLAG = 0x100;
+    private static final int SORTED_FLAG = 0x1;
+    private static final int TYPE_STRING = 0x03;
+    private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
+    private static final String SCHEME_MARKER = "blockslot00";
+    private static final Pattern TEMPLATE_SLOT = Pattern.compile("blockslot[0-9]{2}");
 
     private BinaryXmlStringPoolPatcher() {
     }
 
     public static byte[] patchManifest(byte[] xmlBytes, Map<String, String> replacements) throws Exception {
-        if (xmlBytes == null || xmlBytes.length < 8) {
+        return patchManifest(xmlBytes, replacements, Collections.emptyList(), false);
+    }
+
+    static byte[] patchManifest(byte[] xmlBytes, Map<String, String> replacements, List<String> schemes)
+            throws Exception {
+        if (schemes.isEmpty()) {
+            throw new IllegalArgumentException("No schemes to declare");
+        }
+        return patchManifest(xmlBytes, replacements, schemes, true);
+    }
+
+    private static byte[] patchManifest(byte[] xml, Map<String, String> replacements, List<String> schemes,
+                                        boolean expandSchemes) throws Exception {
+        if (xml == null || xml.length < 8 || readU16(xml, 0) != RES_XML_TYPE
+                || readChunkSize(xml, 0) != xml.length) {
             throw new IllegalArgumentException("Invalid AndroidManifest.xml");
         }
 
-        int stringPoolOffset = -1;
-        int stringPoolChunkSize = -1;
-
-        int offset = 8;
-        while (offset + 8 <= xmlBytes.length) {
-            int type = readU16(xmlBytes, offset);
-            int chunkSize = readU32(xmlBytes, offset + 4);
-
-            if (type == RES_STRING_POOL_TYPE) {
-                stringPoolOffset = offset;
-                stringPoolChunkSize = chunkSize;
-                break;
-            }
-
-            if (chunkSize <= 0) {
-                break;
-            }
-            offset += chunkSize;
+        int pool = readU16(xml, 2);
+        while (pool < xml.length && readU16(xml, pool) != RES_STRING_POOL_TYPE) {
+            pool += readChunkSize(xml, pool);
         }
-
-        if (stringPoolOffset < 0 || stringPoolChunkSize <= 0) {
+        if (pool == xml.length) {
             throw new IllegalStateException("String pool chunk not found in AndroidManifest.xml");
         }
 
-        byte[] newStringPoolChunk = rebuildStringPoolChunk(xmlBytes, stringPoolOffset, replacements);
-
+        int poolEnd = pool + readChunkSize(xml, pool);
+        List<String> originalStrings = readStrings(xml, pool);
+        byte[] stringPool = rebuildStringPoolChunk(xml, pool, originalStrings, replacements, schemes);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        output.write(xmlBytes, 0, stringPoolOffset);
-        output.write(newStringPoolChunk);
-        output.write(xmlBytes,
-                stringPoolOffset + stringPoolChunkSize,
-                xmlBytes.length - stringPoolOffset - stringPoolChunkSize);
+        output.write(xml, 0, pool);
+        output.write(stringPool);
+        if (expandSchemes) {
+            writeSchemeElements(output, xml, poolEnd, originalStrings, schemes.size());
+        } else {
+            output.write(xml, poolEnd, xml.length - poolEnd);
+        }
 
         byte[] result = output.toByteArray();
         writeU32(result, 4, result.length);
         return result;
     }
 
-    private static byte[] rebuildStringPoolChunk(byte[] xmlBytes,
-                                                 int chunkOffset,
-                                                 Map<String, String> replacements) throws Exception {
-
-        int type = readU16(xmlBytes, chunkOffset);
-        int headerSize = readU16(xmlBytes, chunkOffset + 2);
-        int chunkSize = readU32(xmlBytes, chunkOffset + 4);
-
-        int stringCount = readU32(xmlBytes, chunkOffset + 8);
-        int styleCount = readU32(xmlBytes, chunkOffset + 12);
-        int flags = readU32(xmlBytes, chunkOffset + 16);
-        int stringsStart = readU32(xmlBytes, chunkOffset + 20);
-        int stylesStart = readU32(xmlBytes, chunkOffset + 24);
-
-        boolean utf8 = (flags & 0x00000100) != 0;
-
-        int offsetsBase = chunkOffset + headerSize;
-        List<String> strings = new ArrayList<>(stringCount);
-        Set<String> missingReplacements = new HashSet<>(replacements.keySet());
-
-        for (int i = 0; i < stringCount; i++) {
-            int stringOffset = readU32(xmlBytes, offsetsBase + i * 4);
-            int absolute = chunkOffset + stringsStart + stringOffset;
-            String value = utf8 ? readUtf8String(xmlBytes, absolute) : readUtf16String(xmlBytes, absolute);
-
-            if (replacements.containsKey(value)) {
-                missingReplacements.remove(value);
-                value = replacements.get(value);
-            }
-            strings.add(value);
+    private static List<String> readStrings(byte[] xml, int pool) {
+        int offsets = pool + readU16(xml, pool + 2);
+        int count = readU32(xml, pool + 8);
+        boolean utf8 = (readU32(xml, pool + 16) & UTF8_FLAG) != 0;
+        int strings = pool + readU32(xml, pool + 20);
+        List<String> values = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int absolute = strings + readU32(xml, offsets + i * 4);
+            values.add(utf8 ? readUtf8String(xml, absolute) : readUtf16String(xml, absolute));
         }
+        return values;
+    }
 
+    private static byte[] rebuildStringPoolChunk(byte[] xml, int pool, List<String> originalStrings,
+                                                 Map<String, String> replacements, List<String> schemes)
+            throws Exception {
+        int headerSize = readU16(xml, pool + 2);
+        int originalSize = readU32(xml, pool + 4);
+        int styleCount = readU32(xml, pool + 12);
+        int flags = readU32(xml, pool + 16);
+        int stylesStart = readU32(xml, pool + 24);
+
+        Set<String> missingReplacements = new HashSet<>(replacements.keySet());
+        List<String> strings = new ArrayList<>(originalStrings.size() + schemes.size());
+        for (String value : originalStrings) {
+            missingReplacements.remove(value);
+            strings.add(replacements.getOrDefault(value, value));
+        }
         if (!missingReplacements.isEmpty()) {
             throw new IllegalStateException("模板 Manifest 缺少占位符: " + missingReplacements);
         }
+        // Existing XML nodes and resource IDs still refer to the original string pool indexes.
+        strings.addAll(schemes);
 
-        byte[] styleData = new byte[0];
-        if (styleCount > 0 && stylesStart > 0) {
-            int styleAbs = chunkOffset + stylesStart;
-            int styleLen = chunkOffset + chunkSize - styleAbs;
-            if (styleLen > 0) {
-                styleData = new byte[styleLen];
-                System.arraycopy(xmlBytes, styleAbs, styleData, 0, styleLen);
+        boolean utf8 = (flags & UTF8_FLAG) != 0;
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        ByteArrayOutputStream offsets = new ByteArrayOutputStream();
+        for (String value : strings) {
+            writeU32(offsets, data.size());
+            data.write(utf8 ? encodeUtf8String(value) : encodeUtf16String(value));
+        }
+        while (data.size() % 4 != 0) {
+            data.write(0);
+        }
+
+        int newStringsStart = headerSize + offsets.size() + styleCount * 4;
+        int newStylesStart = stylesStart == 0 ? 0 : newStringsStart + data.size();
+        int styleSize = stylesStart == 0 ? 0 : originalSize - stylesStart;
+        byte[] header = Arrays.copyOfRange(xml, pool, pool + headerSize);
+        writeU32(header, 4, newStringsStart + data.size() + styleSize);
+        writeU32(header, 8, strings.size());
+        // Replacement values and newly appended schemes can change the sort order.
+        writeU32(header, 16, flags & ~SORTED_FLAG);
+        writeU32(header, 20, newStringsStart);
+        writeU32(header, 24, newStylesStart);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        output.write(header);
+        offsets.writeTo(output);
+        output.write(xml, pool + headerSize + originalStrings.size() * 4, styleCount * 4);
+        data.writeTo(output);
+        if (styleSize > 0) {
+            output.write(xml, pool + stylesStart, styleSize);
+        }
+        return output.toByteArray();
+    }
+
+    private static void writeSchemeElements(ByteArrayOutputStream output, byte[] xml, int offset,
+                                            List<String> strings, int count) throws Exception {
+        boolean expanded = false;
+        while (offset < xml.length) {
+            int size = readChunkSize(xml, offset);
+            int schemeAttribute = findSchemeAttribute(xml, offset, size, strings);
+            String value = schemeAttribute < 0 ? "" : stringAt(strings, readU32(xml, schemeAttribute + 16));
+            if (!TEMPLATE_SLOT.matcher(value).matches()) {
+                output.write(xml, offset, size);
+                offset += size;
+                continue;
+            }
+
+            int end = offset + size;
+            int endSize = readChunkSize(xml, end);
+            int endExtension = end + readU16(xml, end + 2);
+            if (readU16(xml, end) != RES_XML_END_ELEMENT_TYPE || endExtension + 8 > end + endSize
+                    || !"data".equals(stringAt(strings, readU32(xml, endExtension + 4)))) {
+                throw new IllegalStateException("模板 Manifest 的 Scheme 占位符必须为空标签");
+            }
+            // Older bundled templates have additional numbered placeholders. Only expand the first one.
+            if (SCHEME_MARKER.equals(value)) {
+                if (expanded) {
+                    throw new IllegalStateException("模板 Manifest 的 Scheme 占位符重复");
+                }
+                byte[] start = Arrays.copyOfRange(xml, offset, end);
+                int attribute = schemeAttribute - offset;
+                for (int i = 0; i < count; i++) {
+                    int stringIndex = strings.size() + i;
+                    writeU32(start, attribute + 8, stringIndex); // raw value
+                    writeU32(start, attribute + 16, stringIndex); // typed string
+                    output.write(start);
+                    output.write(xml, end, endSize);
+                }
+                expanded = true;
+            }
+            offset = end + endSize;
+        }
+        if (!expanded) {
+            throw new IllegalStateException("模板 Manifest 缺少 Scheme 占位符");
+        }
+    }
+
+    private static int findSchemeAttribute(byte[] xml, int offset, int size, List<String> strings) {
+        int extension = offset + readU16(xml, offset + 2);
+        if (readU16(xml, offset) != RES_XML_START_ELEMENT_TYPE || extension + 20 > offset + size
+                || !"data".equals(stringAt(strings, readU32(xml, extension + 4)))) {
+            return -1;
+        }
+        int attributes = extension + readU16(xml, extension + 8);
+        int attributeSize = readU16(xml, extension + 10);
+        int attributeCount = readU16(xml, extension + 12);
+        if (attributeSize < 20 || attributes < extension + 20
+                || (long) attributes + (long) attributeSize * attributeCount > offset + size) {
+            throw new IllegalArgumentException("Invalid AndroidManifest.xml data attributes");
+        }
+        for (int i = 0; i < attributeCount; i++) {
+            int attribute = attributes + i * attributeSize;
+            if ("scheme".equals(stringAt(strings, readU32(xml, attribute + 4)))
+                    && ANDROID_NS.equals(stringAt(strings, readU32(xml, attribute)))
+                    && (xml[attribute + 15] & 0xFF) == TYPE_STRING) {
+                return attribute;
             }
         }
+        return -1;
+    }
 
-        List<Integer> newOffsets = new ArrayList<>(stringCount);
-        ByteArrayOutputStream stringsOut = new ByteArrayOutputStream();
+    private static String stringAt(List<String> strings, int index) {
+        return index >= 0 && index < strings.size() ? strings.get(index) : "";
+    }
 
-        for (String value : strings) {
-            newOffsets.add(stringsOut.size());
-            byte[] encoded = utf8 ? encodeUtf8String(value) : encodeUtf16String(value);
-            stringsOut.write(encoded);
+    private static int readChunkSize(byte[] xml, int offset) {
+        if (offset < 0 || offset > xml.length - 8) {
+            throw new IllegalArgumentException("Invalid AndroidManifest.xml chunk");
         }
-
-        while ((stringsOut.size() % 4) != 0) {
-            stringsOut.write(0);
+        int header = readU16(xml, offset + 2);
+        int size = readU32(xml, offset + 4);
+        if (header < 8 || size < header || size > xml.length - offset) {
+            throw new IllegalArgumentException("Invalid AndroidManifest.xml chunk");
         }
-
-        byte[] stringData = stringsOut.toByteArray();
-
-        int newStringsStart = headerSize + stringCount * 4 + styleCount * 4;
-        int newStylesStart = styleCount == 0 ? 0 : (newStringsStart + stringData.length);
-        int newChunkSize = (styleCount == 0)
-                ? (newStringsStart + stringData.length)
-                : (newStylesStart + styleData.length);
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-
-        writeU16(out, type);
-        writeU16(out, headerSize);
-        writeU32(out, newChunkSize);
-        writeU32(out, stringCount);
-        writeU32(out, styleCount);
-        writeU32(out, flags);
-        writeU32(out, newStringsStart);
-        writeU32(out, newStylesStart);
-
-        for (int offsetValue : newOffsets) {
-            writeU32(out, offsetValue);
-        }
-
-        for (int i = 0; i < styleCount; i++) {
-            // 保留 style offsets 个数，简单写 0，模板 manifest 一般 styleCount=0
-            writeU32(out, 0);
-        }
-
-        out.write(stringData);
-
-        if (styleCount > 0) {
-            out.write(styleData);
-        }
-
-        return out.toByteArray();
+        return size;
     }
 
     private static String readUtf8String(byte[] bytes, int offset) {
@@ -237,11 +304,6 @@ public final class BinaryXmlStringPoolPatcher {
                 | ((bytes[offset + 1] & 0xFF) << 8)
                 | ((bytes[offset + 2] & 0xFF) << 16)
                 | ((bytes[offset + 3] & 0xFF) << 24);
-    }
-
-    private static void writeU16(byte[] bytes, int offset, int value) {
-        bytes[offset] = (byte) (value & 0xFF);
-        bytes[offset + 1] = (byte) ((value >> 8) & 0xFF);
     }
 
     private static void writeU32(byte[] bytes, int offset, int value) {

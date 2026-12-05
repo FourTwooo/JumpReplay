@@ -110,10 +110,10 @@
     <string name="blocker_add_scheme">スキームを追加</string>
     <string name="blocker_settings">設定</string>
     <string name="blocker_generate">設定を生成</string>
-    <string name="blocker_loading">アプリのルールをスキャン中…</string>
-    <string name="blocker_empty">利用可能なルールが見つかりません</string>
-    <string name="blocker_input_scheme">カスタムスキームを入力</string>
-    <string name="blocker_scheme_invalid">スキームは空にできません</string>
+    <string name="blocker_loading">アプリのスキームを検索中…</string>
+    <string name="blocker_empty">利用できるスキームがありません</string>
+    <string name="blocker_input_scheme">スキームまたはリンクを入力</string>
+    <string name="blocker_scheme_invalid">有効なスキームまたはリンクを入力してください</string>
     <string name="blocker_scheme_duplicate">このスキームは既に存在します</string>
     <string name="blocker_package_hint">Blockerのパッケージ名</string>
     <string name="blocker_label_hint">Blocker名</string>
@@ -121,12 +121,17 @@
     <string name="blocker_generate_no_rule">少なくとも1つのルールを選択してください</string>
     <string name="blocker_generate_success">設定を生成しました</string>
     <string name="blocker_config_title">ブロック設定</string>
-    <string name="blocker_group_subtitle">%1$d/%2$d 選択済み</string>
-    <string name="blocker_group_subtitle_with_pkg">%1$s · %2$d/%3$d 選択済み</string>
+    <string name="blocker_group_subtitle">%1$d/%2$d 件のスキームを選択</string>
+    <string name="blocker_group_subtitle_with_pkg">%1$s · %2$d/%3$d 件のスキームを選択</string>
     <string name="blocker_rule_activity">アクティビティ: %1$s</string>
     <string name="blocker_rule_match">scheme=%1$s host=%2$s path=%3$s</string>
     <string name="blocker_template_missing">テンプレートAPKが見つかりません。assets/blocker/blocker_template.apkが存在することを確認してください</string>
-    <string name="blocker_build">ブロッカーを生成</string>
+    <string name="blocker_build">APK を生成</string>
+    <plurals name="blocker_selected_count">
+        <item quantity="other">%d 件のスキームを選択</item>
+    </plurals>
+    <string name="blocker_show_selected_apps">選択済みのみ表示</string>
+    <string name="blocker_show_all_apps">選択済みのみ表示中 · すべて表示</string>
     <string name="blocker_build_prepared">パッケージデータの準備ができました</string>
     <string name="blocker_building">ブロッカーを生成中…</string>
     <string name="blocker_build_done">ブロッカーが生成されました。インストール準備完了</string>

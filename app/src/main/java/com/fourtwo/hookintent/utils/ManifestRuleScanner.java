@@ -12,15 +12,17 @@ import com.fourtwo.hookintent.ui.blocker.BlockerGroup;
 import com.fourtwo.hookintent.ui.blocker.DeepLinkRule;
 
 import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserException;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 public class ManifestRuleScanner {
     private static final String TAG = "ManifestRuleScanner";
@@ -36,7 +38,7 @@ public class ManifestRuleScanner {
             }
             try {
                 String appName = String.valueOf(pm.getApplicationLabel(appInfo));
-                List<DeepLinkRule> rules = parseRulesFromApk(context, appInfo, appName);
+                List<DeepLinkRule> rules = readAppSchemes(pm, appInfo, appName);
                 if (!rules.isEmpty()) {
                     result.add(new BlockerGroup(appInfo.packageName, appName, false, rules));
                 }
@@ -49,10 +51,9 @@ public class ManifestRuleScanner {
         return result;
     }
 
-    private static List<DeepLinkRule> parseRulesFromApk(Context context, ApplicationInfo appInfo,
-                                                       String appName) {
-        List<DeepLinkRule> rules = new ArrayList<>();
-        Set<String> dedupe = new HashSet<>();
+    private static List<DeepLinkRule> readAppSchemes(PackageManager pm, ApplicationInfo appInfo,
+                                                    String appName) {
+        Set<String> schemes = new LinkedHashSet<>();
         Set<String> apkPaths = new LinkedHashSet<>();
         if (appInfo.sourceDir != null) {
             apkPaths.add(appInfo.sourceDir);
@@ -61,22 +62,25 @@ public class ManifestRuleScanner {
             apkPaths.addAll(Arrays.asList(appInfo.splitSourceDirs));
         }
         try {
-            Resources resources = context.getPackageManager().getResourcesForApplication(appInfo);
+            Resources resources = pm.getResourcesForApplication(appInfo);
             for (String apkPath : apkPaths) {
                 if (Thread.currentThread().isInterrupted()) {
                     break;
                 }
-                parseManifest(apkPath, appInfo.packageName, appName, resources, rules, dedupe);
+                parseManifest(apkPath, appInfo.packageName, resources, schemes);
             }
         } catch (PackageManager.NameNotFoundException e) {
             Log.w(TAG, "Package disappeared during scan: " + appInfo.packageName);
         }
+        List<DeepLinkRule> rules = new ArrayList<>(schemes.size());
+        for (String scheme : schemes) {
+            rules.add(new DeepLinkRule(appInfo.packageName, appName, scheme));
+        }
         return rules;
     }
 
-    private static void parseManifest(String apkPath, String packageName, String appName,
-                                      Resources resources, List<DeepLinkRule> rules,
-                                      Set<String> dedupe) {
+    private static void parseManifest(String apkPath, String packageName, Resources resources,
+                                      Set<String> schemes) {
         AssetManager assetManager = null;
         XmlResourceParser parser = null;
         try {
@@ -87,56 +91,10 @@ public class ManifestRuleScanner {
                 return;
             }
             Method openXml = AssetManager.class.getMethod("openXmlResourceParser", int.class, String.class);
-            parser = (XmlResourceParser) openXml.invoke(assetManager, cookie, "AndroidManifest.xml");
-            String currentActivity = null;
-            int filterDepth = -1;
-            boolean hasView = false;
-            boolean hasBrowsable = false;
-            ManifestFilterData filterData = null;
-
-            for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT;
-                 event = parser.next()) {
-                if (Thread.currentThread().isInterrupted()) {
-                    return;
-                }
-                String tag = parser.getName();
-                if (event == XmlPullParser.START_TAG) {
-                    if ("activity".equals(tag) || "activity-alias".equals(tag)) {
-                        currentActivity = normalizeClassName(packageName, value(parser, resources, "name"));
-                    } else if ("intent-filter".equals(tag)) {
-                        filterDepth = parser.getDepth();
-                        hasView = false;
-                        hasBrowsable = false;
-                        filterData = new ManifestFilterData();
-                    } else if (filterDepth >= 0 && parser.getDepth() == filterDepth + 1) {
-                        if ("action".equals(tag)) {
-                            hasView |= "android.intent.action.VIEW".equals(value(parser, resources, "name"));
-                        } else if ("category".equals(tag)) {
-                            hasBrowsable |= "android.intent.category.BROWSABLE".equals(value(parser, resources, "name"));
-                        } else if ("data".equals(tag)) {
-                            filterData.add(value(parser, resources, "scheme"),
-                                    value(parser, resources, "host"), value(parser, resources, "port"),
-                                    value(parser, resources, "path"), value(parser, resources, "pathPrefix"),
-                                    value(parser, resources, "pathPattern"));
-                        }
-                    }
-                } else if (event == XmlPullParser.END_TAG) {
-                    if ("intent-filter".equals(tag) && parser.getDepth() == filterDepth) {
-                        if (currentActivity != null && !currentActivity.isEmpty() && hasView && hasBrowsable) {
-                            for (DeepLinkRule rule : filterData.toRules(packageName, appName, currentActivity)) {
-                                String key = rule.toJson().toString();
-                                if (dedupe.add(key)) {
-                                    rules.add(rule);
-                                }
-                            }
-                        }
-                        filterDepth = -1;
-                        filterData = null;
-                    } else if ("activity".equals(tag) || "activity-alias".equals(tag)) {
-                        currentActivity = null;
-                    }
-                }
-            }
+            XmlResourceParser manifest =
+                    (XmlResourceParser) openXml.invoke(assetManager, cookie, "AndroidManifest.xml");
+            parser = manifest;
+            collectSchemes(manifest, attr -> value(manifest, resources, attr), schemes);
         } catch (Exception e) {
             // Keep the other splits usable if one archive cannot be read.
             Log.w(TAG, "Cannot read manifest for " + packageName, e);
@@ -150,14 +108,46 @@ public class ManifestRuleScanner {
         }
     }
 
-    private static String normalizeClassName(String packageName, String rawName) {
-        if (rawName.isEmpty()) {
-            return "";
+    static void collectSchemes(XmlPullParser parser, Function<String, String> attribute,
+                               Set<String> schemes) throws IOException, XmlPullParserException {
+        int activityDepth = -1;
+        int filterDepth = -1;
+        boolean hasView = false;
+        boolean hasBrowsable = false;
+        Set<String> filterSchemes = new LinkedHashSet<>();
+
+        for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
+            if (Thread.currentThread().isInterrupted()) return;
+            int depth = parser.getDepth();
+            String tag = parser.getName();
+            if (event == XmlPullParser.START_TAG) {
+                if (activityDepth == -1 && ("activity".equals(tag) || "activity-alias".equals(tag))
+                        && !attribute.apply("name").isEmpty()) {
+                    activityDepth = depth;
+                } else if (activityDepth != -1 && depth == activityDepth + 1 && "intent-filter".equals(tag)) {
+                    filterDepth = depth;
+                    hasView = false;
+                    hasBrowsable = false;
+                    filterSchemes.clear();
+                } else if (filterDepth != -1 && depth == filterDepth + 1) {
+                    if ("action".equals(tag)) {
+                        hasView |= "android.intent.action.VIEW".equals(attribute.apply("name"));
+                    } else if ("category".equals(tag)) {
+                        hasBrowsable |= "android.intent.category.BROWSABLE".equals(attribute.apply("name"));
+                    } else if ("data".equals(tag)) {
+                        String scheme = BlockerScheme.normalize(attribute.apply("scheme"));
+                        if (!scheme.isEmpty()) filterSchemes.add(scheme);
+                    }
+                }
+            } else if (event == XmlPullParser.END_TAG) {
+                if (depth == filterDepth) {
+                    if (hasView && hasBrowsable) schemes.addAll(filterSchemes);
+                    filterDepth = -1;
+                } else if (depth == activityDepth) {
+                    activityDepth = -1;
+                }
+            }
         }
-        if (rawName.startsWith(".")) {
-            return packageName + rawName;
-        }
-        return rawName.contains(".") ? rawName : packageName + "." + rawName;
     }
 
     private static String value(XmlResourceParser parser, Resources resources, String attr) {

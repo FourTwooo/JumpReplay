@@ -5,7 +5,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.method.ScrollingMovementMethod;
 import android.util.Log;
@@ -24,6 +23,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.util.Pair;
@@ -40,6 +40,7 @@ import com.fourtwo.hookintent.IntentIntercept;
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.AmCommandBuilder;
 import com.fourtwo.hookintent.base.DataConverter;
+import com.fourtwo.hookintent.base.IntentCapturePayload;
 import com.fourtwo.hookintent.base.IntentPayloadCodec;
 import com.fourtwo.hookintent.base.DetailPayloadStore;
 import com.fourtwo.hookintent.base.JsonHandler;
@@ -51,6 +52,7 @@ import com.fourtwo.hookintent.library.ObservedFragmentIntent;
 import com.fourtwo.hookintent.ui.replay.ReplayTemplateDialogs;
 import com.fourtwo.hookintent.manager.PermissionManager;
 import com.fourtwo.hookintent.replay.ExtrasEditorDialog;
+import com.fourtwo.hookintent.replay.IntentReplayAvailability;
 import com.fourtwo.hookintent.replay.ReplayFeedback;
 import com.fourtwo.hookintent.utils.HashUtil;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
@@ -58,8 +60,6 @@ import com.google.android.material.tabs.TabLayout;
 
 import org.json.JSONObject;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -72,6 +72,8 @@ public class DetailFragment extends Fragment {
 
     private String TAG = "DetailFragment";
     private static final String ARG_ITEM_DATA = "itemData";
+    private static final String PARCEL_ERROR = "intent_parcel_error";
+    private static final String EXTRAS_ERROR = "intentExtras_error";
     private RecyclerView recyclerView;
     private TextView urlTextView;
     private TabLayout tabLayout;
@@ -80,6 +82,7 @@ public class DetailFragment extends Fragment {
     private ItemData itemData = null;
     private String payloadToken;
     private String replayFeedbackKey;
+    private IntentReplayAvailability intentReplay;
     @Override
     public void onResume() {
         super.onResume();
@@ -171,6 +174,10 @@ public class DetailFragment extends Fragment {
             }
 
             List<Pair<String, String>> dataList = new ArrayList<>();
+            int stageLabel = captureStageLabel(bundle.getString(IntentCapturePayload.STAGE));
+            if (stageLabel != 0) {
+                dataList.add(new Pair<>(getString(R.string.detail_capture_stage), getString(stageLabel)));
+            }
 
             for (String key : keys) {
                 if (dataMap.containsKey(key)) {
@@ -185,8 +192,13 @@ public class DetailFragment extends Fragment {
                 NavigationReplayDiagnostics.append(requireContext(), dataList, bundle);
             }
 
+            appendCaptureField(dataList, dataMap, "pending_intent_preview", R.string.detail_capture_pending_preview);
+            appendCaptureField(dataList, dataMap, PARCEL_ERROR, R.string.detail_payload_parcel_error);
+            appendCaptureField(dataList, dataMap, IntentCapturePayload.URI_ERROR, R.string.detail_payload_uri_error);
+            appendCaptureField(dataList, dataMap, EXTRAS_ERROR, R.string.detail_payload_extras_error);
             List<String> no_print_keys = Arrays.asList("stack_trace", "category", "uri", "title", "data",
-                    "componentClassName", IntentPayloadCodec.KEY, Constants.NAVIGATION_ARGUMENTS,
+                    "componentClassName", IntentPayloadCodec.KEY, IntentCapturePayload.STAGE,
+                    IntentCapturePayload.URI_LOSSY, Constants.NAVIGATION_ARGUMENTS,
                     Constants.NAVIGATION_REPLAY, Constants.NAVIGATION_REPLAY_DIAGNOSTICS,
                     ObservedFragmentIntent.NUMERIC_ARGUMENT_TYPES_KEY);
             if (source != null || NavigationCaptureSource.isHistoricalRecord(category, bundle)) {
@@ -221,6 +233,24 @@ public class DetailFragment extends Fragment {
 
 
         return view;
+    }
+
+    @StringRes
+    private static int captureStageLabel(String stage) {
+        if (stage == null) return 0;
+        switch (stage) {
+            case "requested": return R.string.detail_capture_requested;
+            case IntentCapturePayload.DELIVERED: return R.string.detail_capture_delivered;
+            case IntentCapturePayload.PENDING_CREATED: return R.string.detail_capture_pending_created;
+            case IntentCapturePayload.PENDING_TRIGGERED: return R.string.detail_capture_pending_triggered;
+            default: return 0;
+        }
+    }
+
+    private void appendCaptureField(List<Pair<String, String>> rows, Map<String, String> fields,
+            String key, @StringRes int label) {
+        String value = present(fields.remove(key));
+        if (value != null) rows.add(new Pair<>(getString(label), value));
     }
 
     private void appendPagerTransition(List<Pair<String, String>> rows, Bundle descriptor) {
@@ -291,6 +321,7 @@ public class DetailFragment extends Fragment {
 
         nativeReplay = null;
         checkingNativeReplay = navigationRecord() != null;
+        checkIntentReplay(view);
         updateReplayStatus(view);
         ReplayFeedback.observe(requireContext(), getViewLifecycleOwner(), () -> updateReplayStatus(view));
         requireActivity().addMenuProvider(new MenuProvider() {
@@ -300,15 +331,19 @@ public class DetailFragment extends Fragment {
             public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
                 menu.clear(); // 清除现有菜单项，避免重复
                 menuInflater.inflate(R.menu.detail_drawer, menu); // 加载菜单
-                menu.findItem(R.id.detail_replay_action).setVisible(replayAction() != null);
+                MenuItem replayActionItem = menu.findItem(R.id.detail_replay_action);
+                replayActionItem.setVisible(replayAction() != null);
                 ItemData replay = replayableItem();
                 boolean intent = replay != null && "Intent".equals(replay.getCategory());
                 boolean scheme = replay != null && "Scheme".equals(replay.getCategory());
-                menu.findItem(R.id.action_save).setVisible(replay != null);
-                menu.findItem(R.id.detail_copy_intent_uri).setVisible(intent);
+                boolean hasIntentUri = intent && intentReplay.uri != null;
+                boolean direct = intent && intentReplay.openWithoutEditing;
+                if (direct) replayActionItem.setTitle(R.string.detail_open_interceptor);
+                menu.findItem(R.id.action_save).setVisible(hasIntentUri || scheme);
+                menu.findItem(R.id.detail_copy_intent_uri).setVisible(hasIntentUri);
                 menu.findItem(R.id.detail_copy_scheme_uri).setVisible(scheme);
                 menu.findItem(R.id.detail_copy_am_command).setVisible(intent);
-                menu.findItem(R.id.detail_open_interceptor).setVisible(replay != null);
+                menu.findItem(R.id.detail_open_interceptor).setVisible(replay != null && !direct);
                 menu.findItem(R.id.detail_generate_replay_intent).setVisible(localReplayDescriptor() != null);
                 menu.findItem(R.id.detail_generate_native_intent).setVisible(nativeReplay != null);
 
@@ -337,7 +372,9 @@ public class DetailFragment extends Fragment {
                 int itemId = menuItem.getItemId();
                 if (itemId == R.id.action_save) {
                     ItemData replay = replayableItem();
-                    if (replay == null) return false;
+                    if (replay == null || ("Intent".equals(replay.getCategory()) && intentReplay.uri == null)) {
+                        return false;
+                    }
                     try {
                         String token = replayToken(replay);
                         startActivity(new Intent(requireContext(), com.fourtwo.hookintent.actions.ActionEditorActivity.class)
@@ -384,7 +421,7 @@ public class DetailFragment extends Fragment {
 
     }
 
-    private static final java.util.concurrent.Executor NATIVE_LOOKUP =
+    private static final java.util.concurrent.Executor REPLAY_LOOKUP =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private Intent nativeReplay;
     private int nativeLookupRequest;
@@ -413,7 +450,7 @@ public class DetailFragment extends Fragment {
         updateReplayStatus(view);
         Context context = requireContext().getApplicationContext();
         android.app.Activity host = requireActivity();
-        NATIVE_LOOKUP.execute(() -> {
+        REPLAY_LOOKUP.execute(() -> {
             Intent match = null;
             try {
                 match = ObservedFragmentIntent.lookup(context, record);
@@ -431,12 +468,30 @@ public class DetailFragment extends Fragment {
         });
     }
 
+    private void checkIntentReplay(View view) {
+        intentReplay = null;
+        ItemData capture = itemData;
+        if (capture == null || !"Intent".equals(capture.getCategory())
+                || IntentCapturePayload.isPendingObservation(capture.getAppBundle())) return;
+        Context context = requireContext().getApplicationContext();
+        REPLAY_LOOKUP.execute(() -> {
+            IntentReplayAvailability available = IntentReplayAvailability.inspect(capture);
+            ContextCompat.getMainExecutor(context).execute(() -> {
+                if (getView() != view) return;
+                intentReplay = available;
+                updateReplayStatus(view);
+                requireActivity().invalidateOptionsMenu();
+            });
+        });
+    }
+
     private Runnable replayAction() {
         ItemData replay = replayableItem();
         if (replay != null) {
-            return "Intent".equals(replay.getCategory())
-                    ? () -> editIntentAndReplay(replay, replay.getAppBundle(), replay.getUri())
-                    : () -> openInterceptor(replay);
+            if ("Intent".equals(replay.getCategory()) && !intentReplay.openWithoutEditing) {
+                return () -> editIntentAndReplay(replay, replay.getAppBundle(), replay.getUri());
+            }
+            return () -> openInterceptor(replay);
         }
 
         Bundle descriptor = localReplayDescriptor();
@@ -453,15 +508,40 @@ public class DetailFragment extends Fragment {
     private void updateReplayStatus(View view) {
         TextView status = view.findViewById(R.id.detail_replay_status);
         CharSequence text = ReplayFeedback.summary(view.getContext(), replayFeedbackKey);
-        Bundle record = navigationRecord();
-        if (record != null && replayAction() == null) {
-            String reason = checkingNativeReplay ? getString(R.string.detail_replay_checking)
-                    : getString(R.string.detail_replay_unavailable,
-                            NavigationReplayDiagnostics.summary(requireContext(), record));
-            text = text.length() == 0 ? reason : reason + "\n" + text;
+        String reason = "";
+        if (itemData != null && "Intent".equals(itemData.getCategory())) {
+            reason = intentReplayStatus(itemData.getAppBundle());
+        } else {
+            Bundle record = navigationRecord();
+            if (record != null && replayAction() == null) {
+                reason = checkingNativeReplay ? getString(R.string.detail_replay_checking)
+                        : getString(R.string.detail_replay_unavailable,
+                                NavigationReplayDiagnostics.summary(requireContext(), record));
+            }
         }
+        if (!reason.isEmpty()) text = text.length() == 0 ? reason : reason + "\n" + text;
         status.setText(text);
         status.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private String intentReplayStatus(Bundle record) {
+        if (IntentCapturePayload.isPendingObservation(record)) return getString(R.string.detail_capture_pending_observation);
+        if (intentReplay == null) return getString(R.string.detail_payload_checking);
+        String status;
+        if (intentReplay.parcel) {
+            int uriLabel = intentReplay.uri == null ? R.string.detail_payload_uri_unavailable
+                    : intentReplay.lossyUri ? R.string.detail_payload_uri_lossy : R.string.detail_payload_uri_available;
+            status = getString(R.string.detail_payload_with_uri, getString(R.string.detail_payload_full), getString(uriLabel));
+        } else {
+            status = getString(intentReplay.uri == null ? R.string.detail_payload_metadata_only : R.string.detail_payload_uri_only);
+            if (intentReplay.uri != null && intentReplay.lossyUri) {
+                status = getString(R.string.detail_payload_with_uri, status, getString(R.string.detail_payload_uri_lossy));
+            }
+        }
+        if (intentReplay.badParcel || present(record.getString(PARCEL_ERROR)) != null) {
+            status += "\n" + getString(R.string.detail_payload_parcel_unreadable);
+        }
+        return status;
     }
 
     private void editIntentAndReplay(ItemData source, Bundle record, String originalUri) {
@@ -498,13 +578,16 @@ public class DetailFragment extends Fragment {
         ItemData replay = replayableItem();
         if (replay == null) return false;
         Bundle record = replay.getAppBundle();
-        if (id == R.id.detail_copy_am_command) {
+        if (id == R.id.detail_copy_am_command && intentReplay != null) {
             AmCommandBuilder.CommandResult command = AmCommandBuilder.buildIntentCommand(record);
-            showAmCommandDialog(command.command, command.hasError, "am命令", record);
-        } else if (id == R.id.detail_copy_intent_uri) {
-            showAmCommandDialog(replay.getUri(), false, "intentUri", record);
-        } else if (id == R.id.detail_copy_scheme_uri) {
-            showAmCommandDialog(record.getString("scheme_raw_url"), false, "schemeUri", record);
+            boolean partial = command.hasError || intentReplay.lossyUri
+                    || record.containsKey(IntentCapturePayload.URI_ERROR) || record.containsKey(EXTRAS_ERROR);
+            showAmCommandDialog(command.command, partial ? R.string.detail_payload_am_lossy : 0, "am命令", record);
+        } else if (id == R.id.detail_copy_intent_uri && intentReplay != null && intentReplay.uri != null) {
+            showAmCommandDialog(intentReplay.uri, intentReplay.lossyUri ? R.string.detail_payload_uri_lossy : 0,
+                    "intentUri", record);
+        } else if (id == R.id.detail_copy_scheme_uri && "Scheme".equals(replay.getCategory())) {
+            showAmCommandDialog(record.getString("scheme_raw_url"), 0, "schemeUri", record);
         } else if (id == R.id.detail_open_interceptor) {
             openInterceptor(replay);
         } else {
@@ -536,8 +619,12 @@ public class DetailFragment extends Fragment {
     private ItemData replayableItem() {
         if (itemData == null) return null;
         String category = itemData.getCategory();
-        if ("Intent".equals(category) || "Scheme".equals(category)) return itemData;
-        return null;
+        if ("Intent".equals(category)) return intentReplay == null ? null : intentReplay.item;
+        return "Scheme".equals(category) ? itemData : null;
+    }
+
+    private static String present(String value) {
+        return value == null || value.trim().isEmpty() || "null".equals(value) ? null : value;
     }
 
     private String replayToken(ItemData replay) {
@@ -566,7 +653,7 @@ public class DetailFragment extends Fragment {
      * @param optionName 类型
      */
     @SuppressLint("SetTextI18n")
-    private void showAmCommandDialog(String amCommand, boolean hasError, String optionName, Bundle replayRecord) {
+    private void showAmCommandDialog(String amCommand, @StringRes int warning, String optionName, Bundle replayRecord) {
         final String originalText = amCommand;
         // 使用 LayoutInflater 加载自定义视图
         AlertDialog.Builder dialogBuilder = AppDialogs.builder(requireContext());
@@ -593,9 +680,9 @@ public class DetailFragment extends Fragment {
         commandTextView.setText(amCommand); // 确保文本足够长以测试滚动
         commandTextView.setMovementMethod(new ScrollingMovementMethod());
 
-        if (hasError) {
+        if (warning != 0) {
             hintTextView.setVisibility(View.VISIBLE);
-            hintTextView.setText("Extras包含自定义类型,已忽略但命令可能无效");
+            hintTextView.setText(warning);
         }
 
         suCodeButton.setOnClickListener(v -> {

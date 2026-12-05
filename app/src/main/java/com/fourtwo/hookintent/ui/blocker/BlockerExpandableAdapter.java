@@ -1,6 +1,6 @@
 package com.fourtwo.hookintent.ui.blocker;
 
-import android.graphics.drawable.Drawable;
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -9,14 +9,17 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.utils.AppInfoHelper;
+import com.google.android.material.checkbox.MaterialCheckBox;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
@@ -26,13 +29,26 @@ public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.
 
     private static final int TYPE_GROUP = 1;
     private static final int TYPE_RULE = 2;
+    private static final int TYPE_ADD_CUSTOM = 3;
 
     private final List<BlockerGroup> groups = new ArrayList<>();
     private final List<RowItem> rows = new ArrayList<>();
     private final Listener listener;
+    private final Runnable addCustomScheme;
+    private final Consumer<DeepLinkRule> customSchemeActions;
+    private boolean selectedOnly;
 
-    public BlockerExpandableAdapter(Listener listener) {
+    public BlockerExpandableAdapter(Listener listener, Runnable addCustomScheme,
+                                    Consumer<DeepLinkRule> customSchemeActions) {
         this.listener = listener;
+        this.addCustomScheme = addCustomScheme;
+        this.customSchemeActions = customSchemeActions;
+    }
+
+    public void setSelectedOnly(boolean selectedOnly) {
+        if (this.selectedOnly == selectedOnly) return;
+        this.selectedOnly = selectedOnly;
+        rebuildRows();
     }
 
     public void submit(List<BlockerGroup> newGroups) {
@@ -46,14 +62,23 @@ public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.
     private void rebuildRows() {
         rows.clear();
         for (BlockerGroup group : groups) {
+            if (selectedOnly && group.getSelectedCount() == 0) continue;
+            if (group.isCustom() && group.getRules().isEmpty()) {
+                rows.add(RowItem.addCustom());
+                continue;
+            }
             rows.add(RowItem.forGroup(group));
             if (group.isExpanded()) {
                 for (DeepLinkRule rule : group.getRules()) {
-                    rows.add(RowItem.forRule(group, rule));
+                    if (!selectedOnly || rule.isSelected()) rows.add(RowItem.forRule(group, rule));
                 }
             }
         }
         notifyDataSetChanged();
+    }
+
+    private void selectionChanged() {
+        rebuildRows();
         if (listener != null) {
             listener.onDataChanged();
         }
@@ -76,6 +101,11 @@ public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.
         if (viewType == TYPE_GROUP) {
             return new GroupHolder(inflater.inflate(R.layout.item_blocker_group, parent, false));
         }
+        if (viewType == TYPE_ADD_CUSTOM) {
+            View row = inflater.inflate(R.layout.item_blocker_add_custom, parent, false);
+            row.setOnClickListener(v -> addCustomScheme.run());
+            return new AddCustomHolder(row);
+        }
         return new RuleHolder(inflater.inflate(R.layout.item_blocker_rule, parent, false));
     }
 
@@ -85,68 +115,78 @@ public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.
         if (holder instanceof GroupHolder) {
             bindGroup((GroupHolder) holder, item.group);
         } else if (holder instanceof RuleHolder) {
-            bindRule((RuleHolder) holder, item.rule);
+            bindRule((RuleHolder) holder, item.group, item.rule);
         }
     }
 
     private void bindGroup(@NonNull GroupHolder holder, @NonNull BlockerGroup group) {
+        Context context = holder.itemView.getContext();
+        int selected = group.getSelectedCount();
+        int total = group.getRules().size();
+        boolean expanded = group.isExpanded();
         holder.title.setText(group.getAppName());
+        holder.subtitle.setText(group.getPackageName());
+        holder.subtitle.setVisibility(group.isCustom() ? View.GONE : View.VISIBLE);
+        holder.count.setText(context.getString(R.string.blocker_group_count, selected, total));
+        holder.itemView.setActivated(selected > 0);
 
         if (group.isCustom()) {
-            holder.subtitle.setText(
-                    holder.itemView.getContext().getString(
-                            R.string.blocker_group_subtitle,
-                            group.getSelectedCount(),
-                            group.getRules().size()
-                    )
-            );
-            Drawable drawable = ContextCompat.getDrawable(holder.itemView.getContext(), R.drawable.filter_list_off);
-            holder.icon.setImageDrawable(drawable);
+            holder.icon.setImageResource(R.drawable.blocker);
         } else {
-            holder.subtitle.setText(
-                    holder.itemView.getContext().getString(
-                            R.string.blocker_group_subtitle_with_pkg,
-                            group.getPackageName(),
-                            group.getSelectedCount(),
-                            group.getRules().size()
-                    )
-            );
-            holder.icon.setImageDrawable(
-                    AppInfoHelper.getAppInfo(holder.itemView.getContext(), group.getPackageName()).getAppIcon()
-            );
+            holder.icon.setImageDrawable(AppInfoHelper.getAppInfo(context, group.getPackageName()).getAppIcon());
         }
 
-        holder.indicator.setText(group.isExpanded() ? "▼" : "▶");
+        float downRotation = holder.indicator.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -90f : 90f;
+        holder.indicator.setRotation(expanded ? downRotation : 0f);
 
+        int checks = MaterialCheckBox.STATE_UNCHECKED;
+        if (selected == total) checks = MaterialCheckBox.STATE_CHECKED;
+        else if (selected > 0) checks = MaterialCheckBox.STATE_INDETERMINATE;
         holder.checkBox.setOnCheckedChangeListener(null);
-        holder.checkBox.setChecked(group.isAllSelected());
+        holder.checkBox.setCheckedState(checks);
+        holder.checkBox.setContentDescription(context.getString(R.string.blocker_group_selection_description,
+                group.getAppName(), selected, total));
         holder.checkBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
             group.setAllSelected(isChecked);
-            rebuildRows();
+            selectionChanged();
         });
 
         holder.itemView.setOnClickListener(v -> {
             group.toggleExpanded();
             rebuildRows();
         });
+        ViewCompat.replaceAccessibilityAction(holder.itemView, AccessibilityActionCompat.ACTION_CLICK,
+                context.getString(expanded ? R.string.blocker_group_collapse : R.string.blocker_group_expand),
+                (view, args) -> view.performClick());
     }
 
-    private void bindRule(@NonNull RuleHolder holder, @NonNull DeepLinkRule rule) {
-        holder.title.setText(rule.buildTitle());
-        holder.subtitle.setText(rule.buildSubtitle());
+    private void bindRule(@NonNull RuleHolder holder, @NonNull BlockerGroup group,
+                          @NonNull DeepLinkRule rule) {
+        holder.title.setText(rule.getScheme());
+        holder.itemView.setActivated(rule.isSelected());
+        holder.checkBox.setContentDescription(rule.getScheme());
 
         holder.checkBox.setOnCheckedChangeListener(null);
         holder.checkBox.setChecked(rule.isSelected());
         holder.checkBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
             rule.setSelected(isChecked);
-            rebuildRows();
+            selectionChanged();
         });
 
         holder.itemView.setOnClickListener(v -> {
-            boolean next = !rule.isSelected();
-            rule.setSelected(next);
-            rebuildRows();
+            rule.setSelected(!rule.isSelected());
+            selectionChanged();
         });
+
+        boolean isCustom = group.isCustom();
+        View.OnLongClickListener actions = isCustom ? v -> {
+            customSchemeActions.accept(rule);
+            return true;
+        } : null;
+        holder.itemView.setOnLongClickListener(actions);
+        holder.itemView.setLongClickable(isCustom);
+        holder.checkBox.setOnLongClickListener(actions);
+        holder.checkBox.setLongClickable(isCustom);
     }
 
     private static class RowItem {
@@ -167,14 +207,25 @@ public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.
         static RowItem forRule(BlockerGroup group, DeepLinkRule rule) {
             return new RowItem(TYPE_RULE, group, rule);
         }
+
+        static RowItem addCustom() {
+            return new RowItem(TYPE_ADD_CUSTOM, null, null);
+        }
+    }
+
+    static class AddCustomHolder extends RecyclerView.ViewHolder {
+        AddCustomHolder(@NonNull View itemView) {
+            super(itemView);
+        }
     }
 
     static class GroupHolder extends RecyclerView.ViewHolder {
-        CheckBox checkBox;
-        ImageView icon;
-        TextView title;
-        TextView subtitle;
-        TextView indicator;
+        final MaterialCheckBox checkBox;
+        final ImageView icon;
+        final TextView title;
+        final TextView subtitle;
+        final TextView count;
+        final ImageView indicator;
 
         GroupHolder(@NonNull View itemView) {
             super(itemView);
@@ -182,20 +233,19 @@ public class BlockerExpandableAdapter extends RecyclerView.Adapter<RecyclerView.
             icon = itemView.findViewById(R.id.icon_group);
             title = itemView.findViewById(R.id.text_group_title);
             subtitle = itemView.findViewById(R.id.text_group_subtitle);
-            indicator = itemView.findViewById(R.id.text_expand_indicator);
+            count = itemView.findViewById(R.id.text_group_count);
+            indicator = itemView.findViewById(R.id.blocker_group_chevron);
         }
     }
 
     static class RuleHolder extends RecyclerView.ViewHolder {
-        CheckBox checkBox;
-        TextView title;
-        TextView subtitle;
+        final CheckBox checkBox;
+        final TextView title;
 
         RuleHolder(@NonNull View itemView) {
             super(itemView);
             checkBox = itemView.findViewById(R.id.check_rule);
             title = itemView.findViewById(R.id.text_rule_title);
-            subtitle = itemView.findViewById(R.id.text_rule_subtitle);
         }
     }
 }

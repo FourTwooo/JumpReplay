@@ -22,6 +22,8 @@ import java.util.function.BiConsumer;
 
 /** ACK means durable receipt; the final ACK waits for the repository's idempotent commit. */
 final class CaptureFrameReceiver {
+    enum Receipt { REJECTED, FRAME_PERSISTED, ALREADY_COMMITTED, CAPTURE_COMMITTED }
+
     private final Context context;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Object lifecycle = new Object();
@@ -31,15 +33,15 @@ final class CaptureFrameReceiver {
 
     CaptureFrameReceiver(Context context) { this.context = context; }
 
-    void receive(Bundle data, int sendingUid, BiConsumer<Boolean, String> reply) {
+    void receive(Bundle data, int sendingUid, BiConsumer<Receipt, String> reply) {
         synchronized (lifecycle) {
-            if (closing) { respond(reply, false, "Capture receiver is closing; retry on the next connection"); return; }
+            if (closing) { respond(reply, Receipt.REJECTED, "Capture receiver is closing; retry on the next connection"); return; }
             inFlight++;
             worker.execute(() -> process(data, sendingUid, reply));
         }
     }
 
-    private void process(Bundle data, int sendingUid, BiConsumer<Boolean, String> reply) {
+    private void process(Bundle data, int sendingUid, BiConsumer<Receipt, String> reply) {
         boolean waitingForRepository = false;
         try {
             String id = data.getString("transferId");
@@ -60,7 +62,7 @@ final class CaptureFrameReceiver {
                 completed.execSQL("CREATE TABLE IF NOT EXISTS completed (id TEXT PRIMARY KEY)");
             }
             try (Cursor cursor = completed.rawQuery("SELECT 1 FROM completed WHERE id=?", new String[]{id})) {
-                if (cursor.moveToFirst()) { respond(reply, true, "Already committed"); return; }
+                if (cursor.moveToFirst()) { respond(reply, Receipt.ALREADY_COMMITTED, "Already committed"); return; }
             }
             File directory = new File(root, id);
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create transfer directory");
@@ -73,7 +75,7 @@ final class CaptureFrameReceiver {
             int transferUid = transferUid(directory, newTransfer, sendingUid);
             File part = new File(directory, frame + ".part");
             if (!part.exists() || !java.util.Arrays.equals(readSmall(part), payload)) CaptureFiles.write(part, payload);
-            if (frame != frames - 1) { respond(reply, true, "Frame persisted"); return; }
+            if (frame != frames - 1) { respond(reply, Receipt.FRAME_PERSISTED, "Frame persisted"); return; }
             File assembled = assemble(directory, frames, length, hash);
             AtomicBoolean settled = new AtomicBoolean();
             waitingForRepository = true;
@@ -81,15 +83,15 @@ final class CaptureFrameReceiver {
                 CaptureRepository.get(context).appendFile(assembled, id, transferUid,
                         () -> completeRepository(settled, () -> {
                             completed.execSQL("INSERT OR IGNORE INTO completed(id) VALUES(?)", new Object[]{id});
-                            respond(reply, true, "Capture committed");
+                            respond(reply, Receipt.CAPTURE_COMMITTED, "Capture committed");
                             removeTransfer(directory);
                         }),
-                        error -> completeRepository(settled, () -> respond(reply, false, error.toString())));
+                        error -> completeRepository(settled, () -> respond(reply, Receipt.REJECTED, error.toString())));
             } catch (RuntimeException error) {
-                completeRepository(settled, () -> respond(reply, false, error.toString()));
+                completeRepository(settled, () -> respond(reply, Receipt.REJECTED, error.toString()));
             }
         } catch (Exception error) {
-            respond(reply, false, error.toString());
+            respond(reply, Receipt.REJECTED, error.toString());
         } finally {
             if (!waitingForRepository) finished();
         }
@@ -169,8 +171,8 @@ final class CaptureFrameReceiver {
         if (!directory.delete()) Log.w("CaptureTransport", "Cannot remove " + directory);
     }
 
-    private static void respond(BiConsumer<Boolean, String> reply, boolean ok, String detail) {
-        try { reply.accept(ok, detail); }
+    private static void respond(BiConsumer<Receipt, String> reply, Receipt receipt, String detail) {
+        try { reply.accept(receipt, detail); }
         catch (RuntimeException error) { Log.w("CaptureTransport", "Capture reply failed; sender will retry", error); }
     }
 

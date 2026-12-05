@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -48,22 +49,25 @@ public class CaptureFrameReceiverTest {
         int frames = ByteChunks.count(bytes.length);
         for (int frame = 0; frame < frames; frame++) {
             CountDownLatch received = new CountDownLatch(1);
-            AtomicBoolean successful = new AtomicBoolean();
-            receiver.receive(frame(bytes, id, hash, frame), 12001, (ok, detail) -> {
-                successful.set(ok); received.countDown();
+            AtomicReference<CaptureFrameReceiver.Receipt> receipt = new AtomicReference<>();
+            receiver.receive(frame(bytes, id, hash, frame), 12001, (result, detail) -> {
+                receipt.set(result); received.countDown();
             });
             if (frame == frames - 1) receiver.close();
             assertTrue("Frame ACK did not arrive: " + frame, received.await(20, TimeUnit.SECONDS));
-            assertTrue("Frame was rejected: " + frame, successful.get());
+            assertEquals(frame == frames - 1 ? CaptureFrameReceiver.Receipt.CAPTURE_COMMITTED
+                    : CaptureFrameReceiver.Receipt.FRAME_PERSISTED, receipt.get());
         }
         assertTrue(worker(receiver).awaitTermination(10, TimeUnit.SECONDS));
 
         CaptureFrameReceiver retryReceiver = new CaptureFrameReceiver(context);
         CountDownLatch retry = new CountDownLatch(1);
-        AtomicBoolean retried = new AtomicBoolean();
-        retryReceiver.receive(frame(bytes, id, hash, 0), 12001, (ok, detail) -> { retried.set(ok); retry.countDown(); });
+        AtomicReference<CaptureFrameReceiver.Receipt> retried = new AtomicReference<>();
+        retryReceiver.receive(frame(bytes, id, hash, 0), 12001, (receipt, detail) -> {
+            retried.set(receipt); retry.countDown();
+        });
         assertTrue(retry.await(10, TimeUnit.SECONDS));
-        assertTrue(retried.get());
+        assertEquals(CaptureFrameReceiver.Receipt.ALREADY_COMMITTED, retried.get());
         retryReceiver.close();
         assertTrue(worker(retryReceiver).awaitTermination(10, TimeUnit.SECONDS));
 
@@ -82,7 +86,7 @@ public class CaptureFrameReceiverTest {
         CountDownLatch received = new CountDownLatch(1);
         AtomicBoolean accepted = new AtomicBoolean(true);
         receiver.receive(frame(bytes, id, new String(new char[64]).replace('\0', '0'), 0), 12001,
-                (ok, detail) -> { accepted.set(ok); received.countDown(); });
+                (receipt, detail) -> { accepted.set(receipt != CaptureFrameReceiver.Receipt.REJECTED); received.countDown(); });
         receiver.close();
         assertTrue(received.await(10, TimeUnit.SECONDS));
         assertFalse(accepted.get());
@@ -120,8 +124,8 @@ public class CaptureFrameReceiverTest {
     private static void send(CaptureFrameReceiver receiver, Bundle frame, int uid) throws Exception {
         CountDownLatch received = new CountDownLatch(1);
         AtomicBoolean accepted = new AtomicBoolean(false);
-        receiver.receive(frame, uid, (ok, detail) -> {
-            accepted.set(ok);
+        receiver.receive(frame, uid, (receipt, detail) -> {
+            accepted.set(receipt != CaptureFrameReceiver.Receipt.REJECTED);
             received.countDown();
         });
         assertTrue(received.await(10, TimeUnit.SECONDS));

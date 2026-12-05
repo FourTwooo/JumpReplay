@@ -1,91 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@android:color/transparent"
-    android:padding="8dp"
-    android:minHeight="72dp">
-    <ImageView
-        android:id="@+id/icon"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:src="@drawable/ic_launcher_foreground"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:ignore="ContentDescription" />
-    <TextView
-        android:layout_marginStart="12dp"
-        android:id="@+id/app_name"
-        android:layout_width="0dp"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/connected_app_card"
+    android:clipToOutline="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="App Name"
-        android:textStyle="bold"
-        app:layout_constraintEnd_toStartOf="@id/uid"
-        app:layout_constraintStart_toEndOf="@+id/icon"
-        app:layout_constraintTop_toTopOf="parent"
-        android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
-        android:textColor="@color/dialog_text"
-        android:layout_marginEnd="8dp" />
-    <TextView
-        android:id="@+id/uid"
-        android:layout_width="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp">
+
+        <ImageView
+            android:id="@+id/connected_app_icon"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:importantForAccessibility="no"
+            tools:src="@mipmap/ic_launcher" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/connected_app_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
+                android:textStyle="bold"
+                tools:text="JumpReplay" />
+
+            <TextView
+                android:id="@+id/connected_app_package"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="middle"
+                android:maxLines="1"
+                android:textColor="@color/dialog_secondary"
+                android:textSize="12sp"
+                tools:text="com.fourtwo.hookintent" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/connected_app_processes"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="uid: 0001"
-        app:layout_constraintBottom_toBottomOf="@+id/app_name"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/app_name"
-        app:layout_constraintTop_toTopOf="parent"
-        android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
-        android:textColor="@color/dialog_secondary" />
-    <TextView
-        android:id="@+id/package_name"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="packageName"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/icon"
-        app:layout_constraintTop_toBottomOf="@id/app_name"
-        android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
-        android:textColor="@color/dialog_secondary"
-        android:layout_marginTop="3dp" />
-    <TextView
-        android:id="@+id/class_name"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="className"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/icon"
-        app:layout_constraintTop_toBottomOf="@+id/package_name"
-        tools:ignore="SmallSp"
-        android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
-        android:textColor="@color/dialog_secondary"
-        android:layout_marginTop="3dp" />
-    <TextView
-        android:id="@+id/process_name"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="processName"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/icon"
-        app:layout_constraintTop_toBottomOf="@+id/class_name"
-        tools:ignore="SmallSp"
-        android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
-        android:textColor="@color/dialog_secondary"
-        android:layout_marginTop="3dp"
-        app:layout_constraintBottom_toBottomOf="parent" />
-</androidx.constraintlayout.widget.ConstraintLayout>
+        android:orientation="vertical" />
+</LinearLayout>

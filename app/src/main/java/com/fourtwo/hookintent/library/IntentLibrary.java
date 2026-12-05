@@ -19,6 +19,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.fourtwo.hookintent.base.JsonHandler;
+import com.fourtwo.hookintent.base.IntentCapturePayload;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.utils.AppInfoHelper;
@@ -288,7 +289,7 @@ public final class IntentLibrary {
     }
 
     private boolean observe(SQLiteDatabase db, Bundle record, Map<String, Version> versions) throws Exception {
-        if (record == null) return false;
+        if (record == null || IntentCapturePayload.isPendingObservation(record)) return false;
         String source = value(record.getString("packageName"));
         String componentPackage = value(record.getString("componentPackageName"));
         String componentClass = value(record.getString("component"));
@@ -463,7 +464,8 @@ public final class IntentLibrary {
 
     private static String safeUri(Bundle record, String raw, List<Parameter> parameters, String action,
             String data, String type, int flags, TreeSet<String> categories) {
-        if (raw.isEmpty() || raw.length() > MAX_URI || !complete(record, parameters)) return null;
+        if (raw.isEmpty() || raw.length() > MAX_URI || record.getBoolean(IntentCapturePayload.URI_LOSSY)
+                || !complete(record, parameters)) return null;
         try {
             Intent parsed = Intent.parseUri(raw, Intent.URI_INTENT_SCHEME);
             if (!action.equals(value(parsed.getAction())) || !data.equals(value(parsed.getDataString()))

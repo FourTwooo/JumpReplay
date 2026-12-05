@@ -35,6 +35,7 @@ public final class IntentPayloadCodec {
             Parcel parcel = Parcel.obtain();
             try {
                 byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+                if (bytes.length == 0) throw new IllegalArgumentException("Intent 快照为空");
                 parcel.unmarshall(bytes, 0, bytes.length);
                 parcel.setDataPosition(0);
                 // Do not unpack the extras: target-only Parcelable classes stay in their parcel.

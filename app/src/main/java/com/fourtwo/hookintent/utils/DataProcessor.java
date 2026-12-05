@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import com.fourtwo.hookintent.base.DataConverter;
+import com.fourtwo.hookintent.base.IntentCapturePayload;
 import com.fourtwo.hookintent.base.Extract;
 import com.fourtwo.hookintent.base.JsonHandler;
 import com.fourtwo.hookintent.data.Constants;
@@ -62,7 +63,10 @@ public class DataProcessor {
             targetPackage = present(bundle.getString("package"));
             if (component != null) targetPackage = component;
             String dataUri = present(bundle.getString("dataString"));
-            if (component == null) {
+            if (IntentCapturePayload.isPendingObservation(bundle)) {
+                targetPackage = bundle.getString("packageName");
+                if (component == null) component = bundle.getString("FunctionCall", "");
+            } else if (component == null) {
                 component = dataUri != null ? dataUri : bundle.getString("action", "");
                 if (targetPackage == null && dataUri != null) targetPackage = SchemeResolver.findAppByUri(context, dataUri);
             }

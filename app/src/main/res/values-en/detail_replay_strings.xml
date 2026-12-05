@@ -7,4 +7,24 @@
     <string name="detail_copy_scheme_uri">Copy Scheme URI</string>
     <string name="detail_copy_am_command">Copy am command</string>
     <string name="detail_open_interceptor">Open Intent Interceptor</string>
+    <string name="detail_capture_stage">Capture stage</string>
+    <string name="detail_capture_requested">Launch requested</string>
+    <string name="detail_capture_delivered">Delivered to the activity</string>
+    <string name="detail_capture_pending_created">PendingIntent created</string>
+    <string name="detail_capture_pending_triggered">PendingIntent triggered</string>
+    <string name="detail_capture_pending_observation">This records a PendingIntent creation or trigger. Use the delivered Intent record to replay or export.</string>
+    <string name="detail_capture_pending_preview">Candidate Intent URI (inspection only)</string>
+    <string name="detail_payload_checking">Checking the saved Intent payload…</string>
+    <string name="detail_payload_full">Full Intent saved</string>
+    <string name="detail_payload_uri_only">Intent URI only. Test with the parameters it contains.</string>
+    <string name="detail_payload_metadata_only">Capture fields only. Replay unavailable.</string>
+    <string name="detail_payload_with_uri">%1$s · %2$s</string>
+    <string name="detail_payload_uri_available">URI available to copy</string>
+    <string name="detail_payload_uri_unavailable">URI unavailable</string>
+    <string name="detail_payload_uri_lossy">URI omits some content</string>
+    <string name="detail_payload_parcel_error">Full Intent save or read error</string>
+    <string name="detail_payload_parcel_unreadable">The saved Intent snapshot could not be read.</string>
+    <string name="detail_payload_uri_error">Intent URI generation or read error</string>
+    <string name="detail_payload_extras_error">Parameter preview read error</string>
+    <string name="detail_payload_am_lossy">The am command may omit fields or unsupported parameters.</string>
 </resources>

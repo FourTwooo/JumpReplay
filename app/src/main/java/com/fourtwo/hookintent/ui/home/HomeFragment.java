@@ -2,7 +2,6 @@ package com.fourtwo.hookintent.ui.home;
 
 import android.annotation.SuppressLint;
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.Editable;
@@ -24,6 +23,8 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.Navigation;
@@ -42,6 +43,7 @@ import android.widget.Toast;
 import com.fourtwo.hookintent.manager.HookStatusManager;
 import com.fourtwo.hookintent.service.MessengerService;
 import com.fourtwo.hookintent.utils.DataProcessor;
+import com.fourtwo.hookintent.utils.SwipeDeleteCallback;
 import com.fourtwo.hookintent.viewmodel.MainViewModel;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
@@ -63,6 +65,7 @@ public class HomeFragment extends Fragment {
     private EditText searchInput;
     private HomeAdapter adapter;
     private MainViewModel viewModel;
+    private AlertDialog connectedAppsDialog;
 
     private CaptureRepository repository;
     private boolean hasMore;
@@ -132,35 +135,7 @@ public class HomeFragment extends Fragment {
                     navController.navigate(R.id.nav_filter);
                     return true;
                 } else if (itemId == R.id.action_services) {
-                    List<Bundle> connectedClients = new ArrayList<>();
-                    try {
-                        connectedClients = MessengerService.getInstance().getConnectedClients();
-                    } catch (NullPointerException ignored) {
-                    }
-
-                    Log.d(TAG, "onMenuItemSelected: connectedClients size = " + connectedClients.size());
-
-                    // 创建弹窗
-                    AlertDialog.Builder builder = AppDialogs.builder(requireContext());
-//                    builder.setTitle("应用通信连接");
-
-                    // 加载弹窗布局
-                    View dialogView = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_custom_services, null);
-                    RecyclerView recyclerView = dialogView.findViewById(R.id.services_list);
-                    recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
-
-                    // 设置 Adapter
-                    recyclerView.setAdapter(new ConnectedClientsAdapter(connectedClients)); // 传入数据
-
-                    builder.setView(dialogView);
-//                    builder.setPositiveButton("OK", (dialog, which) -> dialog.dismiss());
-
-                    // 创建弹窗
-                    AlertDialog dialog = builder.create();
-
-                    dialog.show();
-                    AppDialogs.sizeForList(dialog);
-
+                    showConnectedApps();
                     return true;
                 }
 
@@ -241,13 +216,7 @@ public class HomeFragment extends Fragment {
         });
 
         updateFabAppearance();
-        // Set up ItemTouchHelper for swipe actions
-        ItemTouchHelper.SimpleCallback simpleItemTouchCallback = new ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
-            @Override
-            public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
-                return false;
-            }
-
+        new ItemTouchHelper(new SwipeDeleteCallback(recyclerView.getContext()) {
             @SuppressLint("NotifyDataSetChanged")
             @Override
             public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
@@ -264,24 +233,7 @@ public class HomeFragment extends Fragment {
                     adapter.notifyDataSetChanged();
                 }
             }
-
-
-            @Override
-            public void onChildDraw(@NonNull Canvas c, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, float dX, float dY, int actionState, boolean isCurrentlyActive) {
-                float alpha = 1 - Math.abs(dX) / (float) viewHolder.itemView.getWidth();
-                viewHolder.itemView.setAlpha(alpha);
-                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
-            }
-
-            @Override
-            public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-                super.clearView(recyclerView, viewHolder);
-                viewHolder.itemView.setAlpha(1.0f);
-            }
-        };
-
-        ItemTouchHelper itemTouchHelper = new ItemTouchHelper(simpleItemTouchCallback);
-        itemTouchHelper.attachToRecyclerView(recyclerView);
+        }).attachToRecyclerView(recyclerView);
 
         repository.getErrors().observe(getViewLifecycleOwner(), error -> {
             if (error != null && !error.isEmpty()) Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show();
@@ -392,8 +344,39 @@ public class HomeFragment extends Fragment {
         }
     }
 
+    private void showConnectedApps() {
+        AlertDialog.Builder builder = AppDialogs.builder(requireContext());
+        View content = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_custom_services, null);
+        RecyclerView list = content.findViewById(R.id.services_list);
+        View empty = content.findViewById(R.id.connected_apps_empty);
+        TextView count = content.findViewById(R.id.connected_apps_count);
+        ConnectedClientsAdapter clientsAdapter = new ConnectedClientsAdapter();
+        list.setLayoutManager(new LinearLayoutManager(content.getContext()));
+        list.setAdapter(clientsAdapter);
+
+        AlertDialog dialog = builder.setView(content).create();
+        connectedAppsDialog = dialog;
+        content.findViewById(R.id.connected_apps_close).setOnClickListener(view -> dialog.dismiss());
+        LiveData<List<Bundle>> clients = MessengerService.connectedClients();
+        Observer<List<Bundle>> observer = snapshot -> {
+            clientsAdapter.setConnectedClients(snapshot);
+            list.setVisibility(snapshot.isEmpty() ? View.GONE : View.VISIBLE);
+            empty.setVisibility(snapshot.isEmpty() ? View.VISIBLE : View.GONE);
+            count.setVisibility(snapshot.isEmpty() ? View.GONE : View.VISIBLE);
+            count.setText(getResources().getQuantityString(R.plurals.connected_apps_count,
+                    snapshot.size(), snapshot.size()));
+        };
+        dialog.setOnDismissListener(ignored -> {
+            clients.removeObserver(observer);
+            if (connectedAppsDialog == dialog) connectedAppsDialog = null;
+        });
+        dialog.show();
+        clients.observe(getViewLifecycleOwner(), observer);
+    }
+
     @Override
     public void onDestroyView() {
+        if (connectedAppsDialog != null) connectedAppsDialog.dismiss();
         super.onDestroyView();
         Log.d(TAG, "onDestroyView");
     }

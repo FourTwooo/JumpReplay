@@ -2,7 +2,6 @@ package com.fourtwo.hookintent.xposed.ui;
 
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
@@ -35,10 +34,10 @@ public class FloatWindow extends LinearLayout {
         isOnPause = _isOnPause;
     }
 
-    public FloatWindow(Context context, Activity activity) {
+    public FloatWindow(Context context, ViewGroup decor) {
         super(context);
         applicationContext = context;
-        viewGroup = (ViewGroup) activity.getWindow().getDecorView();
+        viewGroup = decor;
     }
 
     private boolean isViewAdded(ViewGroup viewGroup) {

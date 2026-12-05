@@ -5,13 +5,14 @@
     <string name="capture_stopped">Capture stopped</string>
     <string name="capture_channel">Capture session</string>
     <string name="capture_monitor">Capture monitor</string>
-    <string name="capture_monitor_explain">Show the number of newly saved records and the latest source while using other apps. The monitor hides when you return to JumpReplay. Overlay permission is required.</string>
+    <string name="capture_monitor_explain">See this session’s captures over other apps. Tap for details, touch and hold to edit, or swipe to delete. Drag either bottom corner to resize. The monitor hides when you return to JumpReplay or pause capture. Overlay permission is required.</string>
     <string name="capture_monitor_hide">Hide monitor</string>
     <string name="capture_monitor_show">Show monitor</string>
     <string name="capture_stop">Stop capture</string>
     <string name="capture_pause">Pause</string>
     <string name="capture_resume">Resume</string>
-    <string name="capture_view_latest">Latest record</string>
+    <string name="capture_overlay_clear_title">Clear captures</string>
+    <string name="capture_overlay_clear_message">Delete this session’s captures? Earlier captures and favourites are kept.</string>
     <string name="actions_title">Quick actions</string>
     <string name="action_save">Save as quick action</string>
     <string name="action_add">Add action</string>

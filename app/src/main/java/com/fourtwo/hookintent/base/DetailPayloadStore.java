@@ -60,7 +60,7 @@ public final class DetailPayloadStore {
     }
 
     public static ItemData load(Context context, String token) {
-        if (token == null || !token.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+        if (!isToken(token)) {
             throw new IllegalArgumentException("详情记录标识无效");
         }
         try {
@@ -80,5 +80,9 @@ public final class DetailPayloadStore {
         } catch (Exception error) {
             throw new IllegalStateException("详情记录读取失败", error);
         }
+    }
+
+    public static boolean isToken(String token) {
+        return token != null && token.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     }
 }

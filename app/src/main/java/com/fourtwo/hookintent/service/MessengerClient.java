@@ -34,6 +34,7 @@ public class MessengerClient {
     private ConnectionCallback connectionCallback;
     private com.fourtwo.hookintent.replay.ExtrasRuntime extrasRuntime;
     private IBinder navigationReplayEndpoint;
+    private final Bundle captureDiagnostics = new Bundle();
     private final Messenger incoming = new Messenger(new Handler(Looper.getMainLooper()) {
         @Override public void handleMessage(Message msg) {
             if (msg.what == MessengerService.MSG_REPLY) {
@@ -76,6 +77,7 @@ public class MessengerClient {
                     info.putBinder("editor_endpoint", extrasRuntime.binder());
                 }
                 if (navigationReplayEndpoint != null) info.putBinder(NavigationReplayTransport.ENDPOINT, navigationReplayEndpoint);
+                info.putAll(captureDiagnostics);
                 register.setData(info);
                 service.send(register);
                 if (connectionCallback != null) connectionCallback.onConnected();
@@ -111,6 +113,33 @@ public class MessengerClient {
     public void registerPassiveCallback(PassiveCallback callback) {
         main.post(() -> { passiveCallback = callback; closed = false; connect(); });
     }
+    public void reportCaptureState(String state) {
+        main.post(() -> {
+            if (state.equals(captureDiagnostics.getString(CaptureDiagnostics.STATE))) return;
+            captureDiagnostics.putString(CaptureDiagnostics.STATE, state);
+            sendCaptureDiagnostics();
+        });
+    }
+
+    public void reportCaptureUploadError(String error) {
+        long at = System.currentTimeMillis();
+        main.post(() -> {
+            if (at < captureDiagnostics.getLong(CaptureDiagnostics.LAST_UPLOAD_ERROR_AT)) return;
+            captureDiagnostics.putString(CaptureDiagnostics.LAST_UPLOAD_ERROR, error);
+            captureDiagnostics.putLong(CaptureDiagnostics.LAST_UPLOAD_ERROR_AT, at);
+            sendCaptureDiagnostics();
+        });
+    }
+
+    private void sendCaptureDiagnostics() {
+        if (service == null) return;
+        Message message = Message.obtain(null, MessengerService.MSG_CLIENT_DIAGNOSTICS);
+        message.replyTo = incoming;
+        message.setData(new Bundle(captureDiagnostics));
+        try { service.send(message); }
+        catch (RemoteException error) { Log.d("MessengerClient", "Capture diagnostics will be sent on reconnect"); }
+    }
+
     private void connect() {
         if (closed || binding) return;
         Intent intent = new Intent().setClassName("com.fourtwo.hookintent", "com.fourtwo.hookintent.service.MessengerService");

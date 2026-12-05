@@ -9,8 +9,8 @@ android {
     defaultConfig {
         applicationId "com.fourtwo.hookintent"
         minSdk 24
-        versionCode 10703
-        versionName "1.7.3"
+        versionCode 10705
+        versionName "1.7.5"
 
         multiDexEnabled true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

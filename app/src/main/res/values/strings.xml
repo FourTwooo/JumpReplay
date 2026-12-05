@@ -112,10 +112,10 @@
     <string name="blocker_add_scheme">添加 Scheme</string>
     <string name="blocker_settings">设置</string>
     <string name="blocker_generate">生成配置</string>
-    <string name="blocker_loading">正在扫描应用规则…</string>
-    <string name="blocker_empty">未找到可用规则</string>
-    <string name="blocker_input_scheme">输入自定义 scheme</string>
-    <string name="blocker_scheme_invalid">scheme 不能为空</string>
+    <string name="blocker_loading">正在扫描应用的 Scheme…</string>
+    <string name="blocker_empty">未找到可用的 Scheme</string>
+    <string name="blocker_input_scheme">输入 Scheme 或链接</string>
+    <string name="blocker_scheme_invalid">请输入有效的 Scheme 或链接</string>
     <string name="blocker_scheme_duplicate">该 scheme 已存在</string>
     <string name="blocker_package_hint">Blocker 包名</string>
     <string name="blocker_label_hint">Blocker 名称</string>
@@ -123,12 +123,17 @@
     <string name="blocker_generate_no_rule">请先勾选至少一条规则</string>
     <string name="blocker_generate_success">配置已生成</string>
     <string name="blocker_config_title">拦截配置</string>
-    <string name="blocker_group_subtitle">%1$d/%2$d 已选</string>
-    <string name="blocker_group_subtitle_with_pkg">%1$s · %2$d/%3$d 已选</string>
+    <string name="blocker_group_subtitle">已选 %1$d/%2$d 个 Scheme</string>
+    <string name="blocker_group_subtitle_with_pkg">%1$s · 已选 %2$d/%3$d 个 Scheme</string>
     <string name="blocker_rule_activity">Activity: %1$s</string>
     <string name="blocker_rule_match">scheme=%1$s host=%2$s path=%3$s</string>
     <string name="blocker_template_missing">未找到模板 APK，请确认 assets/blocker/blocker_template.apk 已存在</string>
-    <string name="blocker_build">生成拦截器</string>
+    <string name="blocker_build">生成 APK</string>
+    <plurals name="blocker_selected_count">
+        <item quantity="other">已选 %d 个 Scheme</item>
+    </plurals>
+    <string name="blocker_show_selected_apps">只看已选</string>
+    <string name="blocker_show_all_apps">正在查看已选 · 显示全部</string>
     <string name="blocker_build_prepared">已准备打包数据</string>
     <string name="blocker_building">正在生成拦截器…</string>
     <string name="blocker_build_done">拦截器已生成，准备安装</string>

@@ -11,7 +11,7 @@ import com.fourtwo.hookintent.data.Constants;
 
 import java.util.List;
 
-final class NavigationReplayDiagnostics {
+public final class NavigationReplayDiagnostics {
     private NavigationReplayDiagnostics() {}
 
     static void append(Context context, List<Pair<String, String>> rows, Bundle record) {
@@ -27,7 +27,7 @@ final class NavigationReplayDiagnostics {
         add(context, rows, diagnostics.getString("storage"), R.string.navigation_replay_diagnostic_storage);
     }
 
-    static String summary(Context context, Bundle record) {
+    public static String summary(Context context, Bundle record) {
         Bundle diagnostics = record.getBundle(Constants.NAVIGATION_REPLAY_DIAGNOSTICS);
         if (diagnostics == null || diagnostics.isEmpty()) {
             return context.getString(R.string.navigation_replay_diagnostic_legacy);

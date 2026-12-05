@@ -5,13 +5,14 @@
     <string name="capture_stopped">已停止捕获</string>
     <string name="capture_channel">捕获会话</string>
     <string name="capture_monitor">捕获监视窗</string>
-    <string name="capture_monitor_explain">开启后，在其他应用中显示本次新增数量和最后收录来源；回到 JumpReplay 后自动收起。需要悬浮窗权限。</string>
+    <string name="capture_monitor_explain">在其他应用中显示本次捕获列表。点按查看详情，长按编辑，横滑删除。拖动任一底角可以缩放。回到 JumpReplay 或暂停捕获时自动收起。需要悬浮窗权限。</string>
     <string name="capture_monitor_hide">收起监视窗</string>
     <string name="capture_monitor_show">显示监视窗</string>
     <string name="capture_stop">停止捕获</string>
     <string name="capture_pause">暂停</string>
     <string name="capture_resume">继续</string>
-    <string name="capture_view_latest">查看最新</string>
+    <string name="capture_overlay_clear_title">清空记录</string>
+    <string name="capture_overlay_clear_message">删除本次捕获的记录？之前的捕获记录和收藏会保留。</string>
     <string name="actions_title">快捷动作</string>
     <string name="action_save">保存为快捷动作</string>
     <string name="action_add">添加动作</string>

@@ -5,13 +5,14 @@
     <string name="capture_stopped">キャプチャ停止中</string>
     <string name="capture_channel">キャプチャセッション</string>
     <string name="capture_monitor">キャプチャモニター</string>
-    <string name="capture_monitor_explain">他のアプリを使用中に、新しく保存された件数と最新の取得元を表示します。JumpReplay に戻ると非表示になります。オーバーレイ権限が必要です。</string>
+    <string name="capture_monitor_explain">他のアプリの上に今回の記録を表示します。タップで詳細を表示、長押しで編集、横にスワイプで削除できます。左右いずれかの下隅をドラッグするとサイズを変更できます。JumpReplay に戻るかキャプチャを一時停止すると非表示になります。オーバーレイ権限が必要です。</string>
     <string name="capture_monitor_hide">モニターを閉じる</string>
     <string name="capture_monitor_show">モニターを表示</string>
     <string name="capture_stop">キャプチャを停止</string>
     <string name="capture_pause">一時停止</string>
     <string name="capture_resume">再開</string>
-    <string name="capture_view_latest">最新の記録</string>
+    <string name="capture_overlay_clear_title">記録を消去</string>
+    <string name="capture_overlay_clear_message">今回の記録を削除しますか？以前の記録とお気に入りは保持されます。</string>
     <string name="actions_title">クイックアクション</string>
     <string name="action_save">クイックアクションとして保存</string>
     <string name="action_add">アクションを追加</string>

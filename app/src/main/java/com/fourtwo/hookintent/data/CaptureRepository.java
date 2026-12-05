@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class CaptureRepository {
     private static final String TAG = "CaptureRepository";
     private static final int PAGE_SIZE = 200;
+    private static final int MONITOR_PAGE_SIZE = 30;
     private static volatile CaptureRepository instance;
 
     public static CaptureRepository get(Context context) {
@@ -69,15 +70,24 @@ public final class CaptureRepository {
     };
     private final MutableLiveData<Boolean> hasMore = new MutableLiveData<>(false);
     private final MutableLiveData<String> errors = new MutableLiveData<>();
+    private final MutableLiveData<MonitorPage> monitorItems = new MutableLiveData<>(MonitorPage.EMPTY) {
+        @Override protected void onActive() { worker.execute(CaptureRepository.this::publishMonitorPage); }
+    };
     private final AtomicBoolean publishScheduled = new AtomicBoolean();
     private final Runnable publish = () -> {
-        if (items.hasActiveObservers()) worker.execute(() -> {
-            publishScheduled.set(false);
-            publishSnapshot();
+        boolean homeVisible = items.hasActiveObservers();
+        boolean monitorVisible = monitorItems.hasActiveObservers();
+        publishScheduled.set(false);
+        if (homeVisible || monitorVisible) worker.execute(() -> {
+            if (homeVisible) publishSnapshot();
+            if (monitorVisible) publishMonitorPage();
         });
-        else publishScheduled.set(false);
     };
     private int visibleLimit = PAGE_SIZE;
+    private int monitorLimit = MONITOR_PAGE_SIZE;
+    private long monitorAfter = -1;
+    private int monitorBoundaryGeneration;
+    private final java.util.concurrent.atomic.AtomicInteger monitorGeneration = new java.util.concurrent.atomic.AtomicInteger();
     private String query = "";
     private java.util.regex.Pattern searchPattern;
     private boolean searchAborted;
@@ -98,6 +108,50 @@ public final class CaptureRepository {
     public LiveData<List<ItemData>> getItems() { return items; }
     public LiveData<Boolean> getHasMore() { return hasMore; }
     public LiveData<String> getErrors() { return errors; }
+
+    public static final class MonitorPage {
+        private static final MonitorPage EMPTY = new MonitorPage(Collections.emptyList(), false);
+        public final List<ItemData> items;
+        public final boolean hasMore;
+
+        private MonitorPage(List<ItemData> items, boolean hasMore) {
+            this.items = items;
+            this.hasMore = hasMore;
+        }
+    }
+
+    public LiveData<MonitorPage> monitorItems() { return monitorItems; }
+
+    /** Called on the main thread before a newly started capture session can receive records. */
+    public void beginMonitorSession() {
+        int generation = monitorGeneration.incrementAndGet();
+        monitorItems.setValue(MonitorPage.EMPTY);
+        worker.execute(() -> {
+            try {
+                saveMonitorBoundary(captureHistoryRevision());
+                monitorLimit = MONITOR_PAGE_SIZE;
+                monitorBoundaryGeneration = generation;
+            } catch (Exception error) { fail(error, null); }
+        });
+    }
+
+    public void loadMoreMonitorItems() {
+        worker.execute(() -> {
+            monitorLimit = (int) Math.min(Integer.MAX_VALUE - 1L, (long) monitorLimit + MONITOR_PAGE_SIZE);
+            publishMonitorPage();
+        });
+    }
+
+    public void clearMonitorItems() {
+        worker.execute(() -> {
+            try {
+                SQLiteDatabase db = store.getWritableDatabase();
+                removeCaptures(db, "id>?", new String[]{Long.toString(monitorBoundary())});
+                monitorLimit = MONITOR_PAGE_SIZE;
+                publishAfterDeletion();
+            } catch (Exception error) { fail(error, null); }
+        });
+    }
 
     /** A monotonic marker for newly committed capture rows, including after clearing history. */
     public long captureHistoryRevision() {
@@ -127,18 +181,6 @@ public final class CaptureRepository {
             }
         }
         return null;
-    }
-
-    public void latestDetail(java.util.function.BiConsumer<String, Exception> callback) {
-        worker.execute(() -> {
-            String token = null; Exception error = null;
-            try (Cursor cursor = store.getReadableDatabase().query("captures", new String[]{"data"},
-                    null, null, null, null, "id DESC", "1")) {
-                if (cursor.moveToFirst()) token = com.fourtwo.hookintent.base.DetailPayloadStore.save(context, decode(readArchive(cursor.getString(0))));
-            } catch (Exception failure) { error = failure; }
-            String value = token; Exception failure = error;
-            main.post(() -> callback.accept(value, failure));
-        });
     }
 
     public void append(Bundle message) { append(message, null, null); }
@@ -264,16 +306,25 @@ public final class CaptureRepository {
         worker.execute(() -> {
             try {
                 SQLiteDatabase db = store.getWritableDatabase();
-                String path = null;
-                try (Cursor cursor = db.query("captures", new String[]{"data"}, "id=?",
-                        new String[]{Long.toString(id)}, null, null, null)) {
-                    if (cursor.moveToFirst()) path = cursor.getString(0);
-                }
-                db.delete("captures", "id=?", new String[]{Long.toString(id)});
-                deleteArchive(path);
-                publishSnapshot();
+                removeCaptures(db, "id=?", new String[]{Long.toString(id)});
+                publishAfterDeletion();
             } catch (Exception e) { fail(e, null); }
         });
+    }
+
+    private void removeCaptures(SQLiteDatabase db, String selection, String[] arguments) {
+        List<String> files = new ArrayList<>();
+        db.beginTransaction();
+        try {
+            try (Cursor cursor = db.query("captures", new String[]{"data"}, selection, arguments, null, null, null)) {
+                while (cursor.moveToNext()) files.add(cursor.getString(0));
+            }
+            db.delete("captures", selection, arguments);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        for (String path : files) deleteArchive(path);
     }
 
     public void clear() {
@@ -301,7 +352,7 @@ public final class CaptureRepository {
                     if (leftovers != null) for (File file : leftovers) deleteArchive(file.getAbsolutePath());
                 }
                 visibleLimit = PAGE_SIZE;
-                publishSnapshot();
+                publishAfterDeletion();
             } catch (Exception e) { fail(e, null); }
         });
     }
@@ -385,6 +436,54 @@ public final class CaptureRepository {
 
     private void schedulePublish() {
         if (publishScheduled.compareAndSet(false, true)) main.postDelayed(publish, 100L);
+    }
+
+    private void publishAfterDeletion() {
+        publishSnapshot();
+        main.post(() -> {
+            if (monitorItems.hasActiveObservers()) worker.execute(this::publishMonitorPage);
+        });
+    }
+
+    private void saveMonitorBoundary(long after) {
+        monitorAfter = after;
+        context.getSharedPreferences("capture_session", Context.MODE_PRIVATE)
+                .edit().putLong("monitor_after", after).apply();
+    }
+
+    private long monitorBoundary() {
+        if (monitorAfter < 0) {
+            monitorAfter = context.getSharedPreferences("capture_session", Context.MODE_PRIVATE)
+                    .getLong("monitor_after", -1);
+            if (monitorAfter < 0) saveMonitorBoundary(captureHistoryRevision());
+        }
+        return monitorAfter;
+    }
+
+    private void publishMonitorPage() {
+        int generation = monitorBoundaryGeneration;
+        if (generation != monitorGeneration.get()) return;
+        List<ItemData> page = new ArrayList<>();
+        boolean more = false;
+        try (Cursor cursor = store.getReadableDatabase().query("captures", new String[]{"id", "data"},
+                "id>?", new String[]{Long.toString(monitorBoundary())}, null, null, "id DESC", null)) {
+            while (cursor.moveToNext()) {
+                if (generation != monitorGeneration.get()) return;
+                if (page.size() == monitorLimit) {
+                    more = true;
+                    break;
+                }
+                try {
+                    ItemData item = decode(readArchive(cursor.getString(1)));
+                    item.setCaptureId(cursor.getLong(0));
+                    page.add(item);
+                } catch (Exception badRecord) { fail(badRecord, null); }
+            }
+            MonitorPage result = new MonitorPage(Collections.unmodifiableList(page), more);
+            main.post(() -> {
+                if (generation == monitorGeneration.get()) monitorItems.setValue(result);
+            });
+        } catch (Exception error) { fail(error, null); }
     }
 
     private void publishSnapshot() {

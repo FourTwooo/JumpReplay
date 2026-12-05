@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import androidx.lifecycle.Observer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.After;
@@ -141,6 +142,43 @@ public class CaptureRepositoryTest {
         close(); open(); repository.refresh(); idle();
         assertEquals(204, count("captures"));
         assertEquals(200, repository.getItems().getValue().size());
+    }
+
+    @Test public void monitorClearOnlyDeletesCurrentSessionIncludingRowsBeyondItsFirstPage() throws Exception {
+        append(batch("before-session", record("earlier")));
+        repository.beginMonitorSession();
+        repository.setQuery("earlier");
+        JSONArray duringSession = new JSONArray();
+        for (int index = 0; index < 32; index++) {
+            duringSession.put(new JSONArray(record("session-" + index)).getJSONObject(0));
+        }
+        append(batch("during-session", duringSession.toString()));
+
+        Observer<CaptureRepository.MonitorPage> observer = ignored -> {};
+        repository.monitorItems().observeForever(observer);
+        try {
+            idle();
+            CaptureRepository.MonitorPage first = repository.monitorItems().getValue();
+            assertEquals(30, first.items.size());
+            assertTrue(first.hasMore);
+            assertEquals("session-31", first.items.get(0).getItem_data());
+            repository.remove(first.items.get(0));
+            idle();
+            assertEquals("session-30", repository.monitorItems().getValue().items.get(0).getItem_data());
+
+            repository.clearMonitorItems();
+            idle();
+            assertTrue(repository.monitorItems().getValue().items.isEmpty());
+            assertEquals(1, count("captures"));
+            assertEquals("earlier", repository.getItems().getValue().get(0).getItem_data());
+
+            append(batch("after-clear", record("new")));
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS);
+            idle();
+            assertEquals("new", repository.monitorItems().getValue().items.get(0).getItem_data());
+        } finally {
+            repository.monitorItems().removeObserver(observer);
+        }
     }
 
     @Test public void largeRecordAvoidsCursorWindowAndFileReceiptIsDurable() throws Exception {

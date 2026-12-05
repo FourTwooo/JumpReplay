@@ -11,6 +11,7 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import com.fourtwo.hookintent.data.NavigationCaptureSource;
 import com.fourtwo.hookintent.library.ObservedFragmentIntent;
 import java.lang.reflect.Method;
@@ -45,6 +46,7 @@ public final class InAppNavigationCapture implements Application.ActivityLifecyc
     private static final int MAX_FRAGMENTS = 64;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Activity, ActivityWatch> resumed = new IdentityHashMap<>();
+    private final Map<Activity, Runnable> pendingWatches = new IdentityHashMap<>();
     private final Map<Activity, DeliveredIntent> deliveries = new WeakHashMap<>();
     private final Predicate<NavigationCaptureSource> enabled;
     private final BooleanSupplier learningNativeEntries;
@@ -161,8 +163,27 @@ public final class InAppNavigationCapture implements Application.ActivityLifecyc
     }
 
     @Override public void onActivityResumed(Activity activity) {
-        if (resumed.containsKey(activity)) return;
-        ActivityWatch watch = new ActivityWatch(activity);
+        if (resumed.containsKey(activity) || pendingWatches.containsKey(activity)) return;
+        Window window = activity.getWindow();
+        if (window == null) return;
+        View decor = window.peekDecorView();
+        if (decor != null) {
+            startWatching(activity, decor);
+            return;
+        }
+        // Let the Activity finish configuring its own window before observing it.
+        Runnable pending = () -> {
+            pendingWatches.remove(activity);
+            View view = window.peekDecorView();
+            if (view != null) startWatching(activity, view);
+        };
+        pendingWatches.put(activity, pending);
+        main.post(pending);
+    }
+
+    private void startWatching(Activity activity, View decor) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        ActivityWatch watch = new ActivityWatch(activity, decor);
         resumed.put(activity, watch);
         watch.decor.getViewTreeObserver().addOnWindowFocusChangeListener(replayFocusChanged);
         hostActivation.foregroundChanged();
@@ -180,6 +201,8 @@ public final class InAppNavigationCapture implements Application.ActivityLifecyc
     @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
 
     private void stopWatching(Activity activity) {
+        Runnable pending = pendingWatches.remove(activity);
+        if (pending != null) main.removeCallbacks(pending);
         ActivityWatch watch = resumed.remove(activity);
         if (watch == null) return;
         watch.decor.getViewTreeObserver().removeOnWindowFocusChangeListener(replayFocusChanged);
@@ -206,9 +229,9 @@ public final class InAppNavigationCapture implements Application.ActivityLifecyc
         boolean supportChecked;
         long scheduledAt = Long.MAX_VALUE;
 
-        ActivityWatch(Activity activity) {
+        ActivityWatch(Activity activity, View decor) {
             this.activity = activity;
-            decor = activity.getWindow().getDecorView();
+            this.decor = decor;
         }
 
         void refresh() {

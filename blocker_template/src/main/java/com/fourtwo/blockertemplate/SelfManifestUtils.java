@@ -58,11 +58,7 @@ public final class SelfManifestUtils {
                         if (hasView && hasBrowsable) {
                             String scheme = parser.getAttributeValue(ANDROID_NS, "scheme");
                             if (scheme != null && !scheme.trim().isEmpty()) {
-                                String normalized = scheme.trim();
-                                if (!normalized.startsWith("zzblockunused")
-                                        && !normalized.startsWith("blockslot")) {
-                                    result.add(normalized);
-                                }
+                                result.add(scheme.trim());
                             }
                         }
                     }

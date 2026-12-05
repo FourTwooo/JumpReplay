@@ -46,14 +46,20 @@ public final class ExtrasEditorDialog {
 
     public static void show(FragmentActivity activity, Bundle captureRecord, int title,
             int confirmation, Consumer<Bundle> onSaved) {
+        show(activity, captureRecord, title, confirmation, onSaved, null);
+    }
+
+    public static void show(FragmentActivity activity, Bundle captureRecord, int title,
+            int confirmation, Consumer<Bundle> onSaved, Runnable onDismiss) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        new Editor(activity, captureRecord, activity.getText(title), confirmation, onSaved, null, true).show();
+        new Editor(activity, captureRecord, activity.getText(title), confirmation, onSaved,
+                null, onDismiss, true).show();
     }
 
     public static void showReplay(FragmentActivity activity, Bundle record, CharSequence title, boolean editable,
             Consumer<Bundle> onReplay, Consumer<Bundle> onCopyLink) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        new Editor(activity, record, title, R.string.navigation_replay_start, onReplay, onCopyLink, editable).show();
+        new Editor(activity, record, title, R.string.navigation_replay_start, onReplay, onCopyLink, null, editable).show();
     }
 
     private static final class Location {
@@ -66,6 +72,7 @@ public final class ExtrasEditorDialog {
         final Context context;
         final Bundle draft;
         final Consumer<Bundle> onSaved, onCopyLink;
+        final Runnable onDismiss;
         final CharSequence title;
         final int confirmation;
         final boolean editable;
@@ -85,7 +92,7 @@ public final class ExtrasEditorDialog {
         int generation;
 
         Editor(FragmentActivity activity, Bundle record, CharSequence title, int confirmation, Consumer<Bundle> onSaved,
-                Consumer<Bundle> onCopyLink, boolean editable) {
+                Consumer<Bundle> onCopyLink, Runnable onDismiss, boolean editable) {
             this.activity = activity;
             this.context = AppDialogs.context(activity);
             this.draft = new Bundle(record);
@@ -93,6 +100,7 @@ public final class ExtrasEditorDialog {
             this.confirmation = confirmation;
             this.onSaved = onSaved;
             this.onCopyLink = onCopyLink;
+            this.onDismiss = onDismiss;
             this.editable = editable;
         }
 
@@ -144,7 +152,10 @@ public final class ExtrasEditorDialog {
                     .setPositiveButton(confirmation, null);
             if (onCopyLink != null) builder.setNeutralButton(R.string.replay_templates_copy_link, null);
             dialog = builder.create();
-            dialog.setOnDismissListener(unused -> close());
+            dialog.setOnDismissListener(unused -> {
+                close();
+                if (onDismiss != null) onDismiss.run();
+            });
             dialog.setOnKeyListener((unused, code, event) -> {
                 if (code == KeyEvent.KEYCODE_BACK && trail.size() > 1) {
                     if (event.getAction() == KeyEvent.ACTION_UP && !busy) up();

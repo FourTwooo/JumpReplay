@@ -31,6 +31,7 @@ import com.fourtwo.hookintent.data.NavigationCaptureSource;
 import com.fourtwo.hookintent.library.IntentLibrary;
 import com.fourtwo.hookintent.library.ObservedFragmentIntent;
 import com.fourtwo.hookintent.replay.NavigationReplayTransport;
+import com.fourtwo.hookintent.service.CaptureDiagnostics;
 import com.fourtwo.hookintent.service.MessengerClient;
 import com.fourtwo.hookintent.service.MessengerService;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
@@ -38,10 +39,15 @@ import com.fourtwo.hookintent.xposed.RecordXposedBridge;
 import com.fourtwo.hookintent.xposed.DurableCaptureOutbox;
 import com.fourtwo.hookintent.xposed.IntentJournal;
 import com.fourtwo.hookintent.xposed.HookConfigCache;
+import com.fourtwo.hookintent.base.IntentCapturePayload;
 import com.fourtwo.hookintent.xposed.ActivityCaptureHooks;
+import com.fourtwo.hookintent.xposed.PendingActivityIntentCapture;
 import com.fourtwo.hookintent.xposed.InAppNavigationCapture;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import com.fourtwo.hookintent.xposed.ui.FloatWindow;
 import com.fourtwo.hookintent.xposed.ui.FloatWindowView;
 
@@ -104,6 +110,7 @@ public class IntentCapture implements IXposedHookLoadPackage {
     private final ThreadLocal<Boolean> captureInProgress = new ThreadLocal<Boolean>() {
         @Override protected Boolean initialValue() { return false; }
     };
+    private final ThreadLocal<Boolean> learningDeliveredIntent = new ThreadLocal<>();
     private final java.util.concurrent.atomic.AtomicBoolean floatingRefreshPending = new java.util.concurrent.atomic.AtomicBoolean();
 
     private void refreshFloatingViews() {
@@ -134,6 +141,12 @@ public class IntentCapture implements IXposedHookLoadPackage {
             if (!snapshot) localHookOverride = null; // an explicit main-app toggle affects every process
             isHook = localHookOverride == null ? enabled : localHookOverride;
             hookStateKnown = true;
+            if (client != null) {
+                String status = isHook ? CaptureDiagnostics.ACTIVE
+                        : Boolean.FALSE.equals(localHookOverride) ? CaptureDiagnostics.PROCESS_PAUSED
+                        : CaptureDiagnostics.GLOBAL_PAUSED;
+                client.reportCaptureState(status);
+            }
             try {
                 if (outbox != null) outbox.resolveInitialState(isHook);
                 final boolean capturePending = isHook;
@@ -306,7 +319,7 @@ public class IntentCapture implements IXposedHookLoadPackage {
     }
 
     private void filterScheme(String scheme_raw_url, String FunctionCall) {
-        if (captureInProgress.get()) return;
+        if (captureInProgress.get() || Boolean.TRUE.equals(learningDeliveredIntent.get())) return;
         captureInProgress.set(true);
         try {
             if (scheme_raw_url == null) {
@@ -320,18 +333,26 @@ public class IntentCapture implements IXposedHookLoadPackage {
         } finally { captureInProgress.set(false); }
     }
 
-    private void filterIntent(Intent intent, String FunctionCall, String from) {
-        if (captureInProgress.get()) return;
+    private void filterActivityIntent(Intent intent, String function, String from, boolean delivered) {
+        Bundle observation = null;
+        if (delivered) {
+            observation = new Bundle();
+            observation.putString(IntentCapturePayload.STAGE, IntentCapturePayload.DELIVERED);
+        }
+        filterIntent(intent, function, from, observation);
+    }
+
+    private void filterIntent(Intent intent, String FunctionCall, String from, Bundle observation) {
+        if (captureInProgress.get() || (intent == null && observation == null)) return;
         captureInProgress.set(true);
         try {
-            if (intent == null) return;
-            Intent snapshot = new Intent(intent);
-            if (client != null) client.rememberExtrasLoaders(snapshot);
+            Intent snapshot = intent == null ? null : new Intent(intent);
+            boolean pendingObservation = IntentCapturePayload.isPendingObservation(observation);
             synchronized (stateLock) {
                 if (hookStateKnown && !isHook) return;
                 try {
                     IntentJournal journal = hookStateKnown ? intentJournal : pendingJournal;
-                    if (journal != null) {
+                    if (journal != null && snapshot != null && !pendingObservation) {
                         byte[] frozen = IntentJournal.snapshot(snapshot);
                         journalWorker.execute(() -> {
                             try { journal.append(frozen); }
@@ -341,10 +362,11 @@ public class IntentCapture implements IXposedHookLoadPackage {
                     }
                 } catch (Exception error) { reportCaptureError(error); }
             }
-            Bundle bundle = DataConverter.convertIntentToBundle(snapshot);
+            Bundle bundle = IntentCapturePayload.capture(snapshot, pendingObservation);
+            if (snapshot != null && !pendingObservation && client != null) client.rememberExtrasLoaders(snapshot);
+            if (observation != null) bundle.putAll(observation);
             bundle.putString("FunctionCall", FunctionCall);
             bundle.putString("category", "Intent");
-            bundle.putString("uri", snapshot.toUri(Intent.URI_INTENT_SCHEME));
             bundle.putString("from", from);
             if ("Activity.performCreate".equals(FunctionCall) || "ActivityThread.deliverNewIntents".equals(FunctionCall)
                     || "Activity.onNewIntent".equals(FunctionCall)) {
@@ -818,36 +840,35 @@ public class IntentCapture implements IXposedHookLoadPackage {
     }
 
     public void SetFloatWindowUi(Context applicationContext) {
+        Map<Activity, Runnable> pending = new java.util.IdentityHashMap<>();
         try {
             Class<?> activityClass = Activity.class;
             XposedBridge.hookMethod(activityClass.getDeclaredMethod("onResume"), new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Activity activity = (Activity) param.thisObject;
-                    FloatWindow previous = floatWindows.remove(activity);
-                    if (previous != null) previous.removeView();
-                    FloatWindow window = new FloatWindow(activity, activity);
-                    FloatWindowView view = new FloatWindowView(activity);
-                    view.setJournal(intentJournal);
-                    view.setOnClearViewClickListener(unused -> {
-                        synchronized (stateLock) {
-                            journalWorker.execute(() -> {
-                                try { if (intentJournal != null) intentJournal.clear(); if (pendingJournal != null) pendingJournal.clear(); }
-                                catch (Exception error) { reportCaptureError(error); }
-                                refreshFloatingViews();
-                            });
+                    if (pending.containsKey(activity)) return;
+                    // Mount after the host has configured its own window.
+                    Runnable show = () -> {
+                        pending.remove(activity);
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                        try {
+                            Window activityWindow = activity.getWindow();
+                            View decor = activityWindow == null ? null : activityWindow.peekDecorView();
+                            if (decor instanceof ViewGroup) showFloatWindow(activity, (ViewGroup) decor);
+                        } catch (RuntimeException | LinkageError error) {
+                            XposedBridge.log(error);
                         }
-                    });
-                    view.setOnOpenViewClickListener(enabled -> {
-                        synchronized (stateLock) { localHookOverride = enabled; }
-                        applyHookState(enabled, true); // process-local override: never send a SET_HOOK message
-                    });
-                    window.setFloatWindowView(view.createView(isHook));
-                    floatWindows.put(activity, window); window.initialize();
+                    };
+                    pending.put(activity, show);
+                    mainHandler.post(show);
                 }
             });
             XC_MethodHook remove = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    FloatWindow window = floatWindows.remove((Activity) param.thisObject);
+                    Activity activity = (Activity) param.thisObject;
+                    Runnable show = pending.remove(activity);
+                    if (show != null) mainHandler.removeCallbacks(show);
+                    FloatWindow window = floatWindows.remove(activity);
                     if (window != null) window.removeView();
                 }
             };
@@ -856,6 +877,29 @@ public class IntentCapture implements IXposedHookLoadPackage {
         } catch (NoSuchMethodException error) { XposedBridge.log("JumpReplay floating window: " + error); }
     }
 
+    private void showFloatWindow(Activity activity, ViewGroup decor) {
+        FloatWindow previous = floatWindows.remove(activity);
+        if (previous != null) previous.removeView();
+        FloatWindow window = new FloatWindow(activity, decor);
+        FloatWindowView view = new FloatWindowView(activity);
+        view.setJournal(intentJournal);
+        view.setOnClearViewClickListener(unused -> {
+            synchronized (stateLock) {
+                journalWorker.execute(() -> {
+                    try { if (intentJournal != null) intentJournal.clear(); if (pendingJournal != null) pendingJournal.clear(); }
+                    catch (Exception error) { reportCaptureError(error); }
+                    refreshFloatingViews();
+                });
+            }
+        });
+        view.setOnOpenViewClickListener(enabled -> {
+            synchronized (stateLock) { localHookOverride = enabled; }
+            applyHookState(enabled, true); // process-local override: never send a SET_HOOK message
+        });
+        window.setFloatWindowView(view.createView(isHook));
+        floatWindows.put(activity, window);
+        window.initialize();
+    }
 
     // 确保整个进程只会Hook一次
     public void HookStart(XC_LoadPackage.LoadPackageParam loadPackageParam) {
@@ -879,7 +923,7 @@ public class IntentCapture implements IXposedHookLoadPackage {
             client.enableExtrasEditing(loadPackageParam.classLoader);
             client.enableNavigationReplay(this::replayNavigation);
             try { outbox = new DurableCaptureOutbox(applicationContext, client, error -> XposedBridge.log("JumpReplay transport retry: " + error)); }
-            catch (Exception error) { reportCaptureError(error); }
+            catch (Exception error) { reportCaptureQueueError(error); }
             client.setConnectionCallback(new MessengerClient.ConnectionCallback() {
                 @Override public void onConnected() {
                     isService = true;
@@ -997,10 +1041,15 @@ public class IntentCapture implements IXposedHookLoadPackage {
             RecordXposedBridge.setHookedRecords(JsonHandler.deserializeHookedRecords(internalHooksConfig));
         }
 
-        ActivityCaptureHooks.withDelivery(this::getIsHook, this::filterIntent, (activity, intent) -> {
+        ActivityCaptureHooks.withDelivery(this::getIsHook, this::filterActivityIntent, (activity, intent) -> {
             InAppNavigationCapture capture = inAppNavigation;
-            if (capture != null) capture.observeDelivery(activity, intent);
+            if (capture == null) return;
+            // Validating the observed Intent parses its URI internally.
+            learningDeliveredIntent.set(true);
+            try { capture.observeDelivery(activity, intent); }
+            finally { learningDeliveredIntent.remove(); }
         }).install(classLoader);
+        new PendingActivityIntentCapture(this::getIsHook, this::filterIntent).install(classLoader);
 
         RecordXposedBridge.hookAllMethods("Scheme", XposedHelpers.findClass("android.net.Uri", classLoader), "parse", new XC_MethodHook() {
             @Override
@@ -1245,9 +1294,15 @@ public class IntentCapture implements IXposedHookLoadPackage {
             } catch (Exception error) {
                 // Keep the full record until disk storage recovers; never drain-and-forget it.
                 Bundle pending = new Bundle(bundle); pending.putBoolean("_jumpReplayPendingState", !hookStateKnown);
-                messageQueue.add(pending); reportCaptureError(error);
+                messageQueue.add(pending);
+                reportCaptureQueueError(error);
             }
         }
+    }
+
+    private void reportCaptureQueueError(Exception error) {
+        if (client != null) client.reportCaptureUploadError(CaptureDiagnostics.QUEUE_ERROR);
+        reportCaptureError(error);
     }
 
     // 定时任务，批量发送消息
@@ -1268,7 +1323,7 @@ public class IntentCapture implements IXposedHookLoadPackage {
                         messageQueue.remove(record);
                     }
                     if (hookStateKnown) outbox.resolveInitialState(isHook);
-                } catch (Exception error) { reportCaptureError(error); }
+                } catch (Exception error) { reportCaptureQueueError(error); }
             }
         }, 0, 1, TimeUnit.SECONDS);
     }

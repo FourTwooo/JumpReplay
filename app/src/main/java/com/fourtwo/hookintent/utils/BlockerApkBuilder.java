@@ -50,7 +50,6 @@ import java.util.Calendar;
 
 public final class BlockerApkBuilder {
 
-    private static final int MAX_SCHEME_SLOTS = 64;
     private static final String TEMPLATE_PACKAGE = "com.fourtwo.blockertemplate";
     private static final String TEMPLATE_LABEL = "意图拦截器";
     private static final String SIGNER_ALIAS = "hookintent_blocker_signer";
@@ -215,6 +214,10 @@ public final class BlockerApkBuilder {
 
     private static void patchTemplateApk(Context context, JSONObject spec, File outApk) throws Exception {
         Map<String, String> replacements = buildManifestReplacements(spec);
+        List<String> schemes = collectUniqueSchemes(spec.optJSONArray("rules"));
+        if (schemes.isEmpty()) {
+            throw new IllegalStateException("请至少选择一个 Scheme");
+        }
 
         try (InputStream inputStream = context.getAssets().open(Constants.BLOCKER_TEMPLATE_ASSET);
              ZipInputStream zis = new ZipInputStream(new BufferedInputStream(inputStream));
@@ -233,7 +236,7 @@ public final class BlockerApkBuilder {
                 byte[] data = readAllBytes(zis);
 
                 if ("AndroidManifest.xml".equals(name)) {
-                    data = BinaryXmlStringPoolPatcher.patchManifest(data, replacements);
+                    data = BinaryXmlStringPoolPatcher.patchManifest(data, replacements, schemes);
                 }
 
                 if ("resources.arsc".equals(name)) {
@@ -251,22 +254,9 @@ public final class BlockerApkBuilder {
 
         validatePackageName(blockerPackage);
 
-        List<String> schemes = collectUniqueSchemes(spec.optJSONArray("rules"));
-        if (schemes.size() > MAX_SCHEME_SLOTS) {
-            throw new IllegalStateException("选中的 scheme 数量超过模板上限：" + MAX_SCHEME_SLOTS);
-        }
-
         Map<String, String> replacements = new HashMap<>();
         replacements.put(TEMPLATE_PACKAGE, blockerPackage);
         replacements.put(TEMPLATE_LABEL, blockerLabel);
-
-        for (int i = 0; i < MAX_SCHEME_SLOTS; i++) {
-            String placeholder = String.format(Locale.US, "blockslot%02d", i);
-            String replacement = i < schemes.size()
-                    ? schemes.get(i)
-                    : String.format(Locale.US, "zzblockunused%02d", i);
-            replacements.put(placeholder, replacement);
-        }
 
         return replacements;
     }
@@ -298,7 +288,7 @@ public final class BlockerApkBuilder {
     }
 
     private static void validateScheme(String scheme) {
-        if (!scheme.matches("^[a-zA-Z][a-zA-Z0-9+.-]*$")) {
+        if (!scheme.equals(BlockerScheme.normalize(scheme))) {
             throw new IllegalStateException("非法 scheme: " + scheme);
         }
     }
