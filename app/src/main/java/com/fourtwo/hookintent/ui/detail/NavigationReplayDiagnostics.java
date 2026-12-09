@@ -14,7 +14,7 @@ import java.util.List;
 public final class NavigationReplayDiagnostics {
     private NavigationReplayDiagnostics() {}
 
-    static void append(Context context, List<Pair<String, String>> rows, Bundle record) {
+    static void append(Context context, List<Pair<String, Object>> rows, Bundle record) {
         Bundle diagnostics = record.getBundle(Constants.NAVIGATION_REPLAY_DIAGNOSTICS);
         if (diagnostics == null || diagnostics.isEmpty()) {
             rows.add(new Pair<>(context.getString(R.string.navigation_replay_options),
@@ -43,7 +43,7 @@ public final class NavigationReplayDiagnostics {
         return context.getString(reason == null ? R.string.navigation_replay_diagnostic_unknown : reasonText(reason));
     }
 
-    private static void add(Context context, List<Pair<String, String>> rows, String reason, @StringRes int label) {
+    private static void add(Context context, List<Pair<String, Object>> rows, String reason, @StringRes int label) {
         if (reason == null) return;
         rows.add(new Pair<>(context.getString(label), context.getString(reasonText(reason))));
     }

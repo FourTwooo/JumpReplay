@@ -1,0 +1,20 @@
+<resources>
+    <attr name="sendModeDrawClosedArrow" format="boolean" />
+    <item type="id" name="send_mode_list" />
+
+    <style name="ThemeOverlay.HookIntent.SendModePopup" parent="">
+        <item name="android:popupWindowStyle">@style/Widget.HookIntent.SendModePopupWindow</item>
+    </style>
+
+    <style name="Widget.HookIntent.SendModePopupWindow" parent="">
+        <item name="android:popupElevation">8dp</item>
+        <item name="android:popupEnterTransition">@null</item>
+        <item name="android:popupExitTransition">@null</item>
+        <item name="android:popupAnimationStyle">@style/Animation.HookIntent.SendModePopup</item>
+    </style>
+
+    <style name="Animation.HookIntent.SendModePopup" parent="">
+        <item name="android:windowEnterAnimation">@anim/send_mode_popup_enter</item>
+        <item name="android:windowExitAnimation">@anim/send_mode_popup_exit</item>
+    </style>
+</resources>

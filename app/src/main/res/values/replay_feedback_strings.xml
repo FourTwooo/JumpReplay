@@ -1,0 +1,7 @@
+<resources>
+    <string name="replay_feedback_sent">已发送</string>
+    <string name="replay_feedback_confirmed">已确认到达</string>
+    <string name="replay_feedback_failed">失败：%1$s</string>
+    <string name="replay_feedback_no_activity">找不到可处理此跳转的页面</string>
+    <string name="replay_feedback_permission_denied">当前启动方式没有打开目标页面的权限</string>
+</resources>

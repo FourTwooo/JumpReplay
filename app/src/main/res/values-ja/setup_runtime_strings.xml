@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_theme">テーマ</string>
+    <string name="setup_theme_system">システムに従う</string>
+    <string name="setup_theme_light">ライト</string>
+    <string name="setup_theme_dark">ダーク</string>
+    <string name="setup_permissions">実行権限</string>
+    <string name="setup_in_app_overlay">アプリ内フローティングウィンドウ</string>
+    <string name="setup_runtime_metadata_unavailable">バージョン情報を取得できません</string>
+    <string name="setup_root_detail">%1$s · UID 0</string>
+    <string name="setup_root_check">タップして Root 権限を再確認</string>
+    <string name="setup_root_requesting">Root 権限を確認中…</string>
+    <string name="setup_root_authorization_help">Root 管理アプリで JumpReplay を許可してから再試行してください。</string>
+    <string name="setup_shizuku_open_manager">タップして Shizuku を開く</string>
+    <string name="setup_shizuku_manager_help">Shizuku をインストールまたは開き、サービスを起動して JumpReplay を許可してください。</string>
+    <string name="setup_xposed_name_unknown">不明な Xposed フレームワーク</string>
+    <string name="setup_xposed_api">API %1$d</string>
+</resources>

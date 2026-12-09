@@ -9,6 +9,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.util.Log;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 import com.fourtwo.hookintent.IRootActivityService;
 import com.fourtwo.hookintent.manager.PermissionManager;
 import com.fourtwo.hookintent.service.RootActivityService;
@@ -16,11 +18,13 @@ import com.topjohnwu.superuser.Shell;
 import com.topjohnwu.superuser.ipc.RootService;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /** Owns the libsu connection in the main process; shortcuts use ShortcutRootService. */
 public final class RootServiceApi {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final MutableLiveData<Boolean> rootAccess = new MutableLiveData<>(false);
     private static IRootActivityService rootService;
     public static boolean isServiceBound;
     private static boolean binding;
@@ -58,6 +62,8 @@ public final class RootServiceApi {
     };
     private RootServiceApi() { }
 
+    public static LiveData<Boolean> rootAccess() { return rootAccess; }
+
     public static void warmUp(Context context) {
         connectAsync(context, error -> {
             if (error != null) Log.d("RootServiceApi", "Root is not ready: " + error.getMessage());
@@ -65,6 +71,14 @@ public final class RootServiceApi {
     }
 
     public static void connectAsync(Context context, Consumer<Exception> callback) {
+        connectAsync(context, false, callback);
+    }
+
+    public static void requestAccess(Context context, Consumer<Exception> callback) {
+        connectAsync(context, true, callback);
+    }
+
+    private static void connectAsync(Context context, boolean retryAccess, Consumer<Exception> callback) {
         Context app = context.getApplicationContext();
         MAIN.post(() -> {
             if (rootService != null && rootService.asBinder().isBinderAlive()) {
@@ -82,30 +96,49 @@ public final class RootServiceApi {
             initializing = true;
             int attempt = ++generation;
             MAIN.removeCallbacks(TIMEOUT);
-            MAIN.postDelayed(TIMEOUT, 18000);
+            MAIN.postDelayed(TIMEOUT, retryAccess ? 30_000 : 18_000);
             try {
-                Shell.getShell(shell -> MAIN.post(() -> {
-                    if (attempt != generation) return;
-                    PermissionManager.isRootPermissionGranted = shell.isRoot();
-                    if (!shell.isRoot()) {
-                        initializing = false;
-                        MAIN.removeCallbacks(TIMEOUT);
-                        complete(new SecurityException("尚未获得 Root 授权"));
-                        return;
-                    }
-                    try { bindRootService(app); }
-                    catch (RuntimeException error) {
-                        initializing = false;
-                        MAIN.removeCallbacks(TIMEOUT);
-                        complete(error);
-                    }
-                }));
+                Shell.EXECUTOR.execute(() -> acquireShell(app, attempt, retryAccess));
             } catch (RuntimeException error) {
-                initializing = false;
-                MAIN.removeCallbacks(TIMEOUT);
-                complete(error);
+                failAttempt(attempt, error);
             }
         });
+    }
+
+    private static void acquireShell(Context app, int attempt, boolean retryAccess) {
+        try {
+            Shell cached = retryAccess ? Shell.getCachedShell() : null;
+            // libsu reuses the non-root shell created after a denial. Retire it
+            // only for an explicit retry, after its current jobs drain.
+            if (cached != null && !cached.isRoot() && !cached.waitAndClose(2, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Shell 正忙，请稍后重试");
+            }
+            Shell shell = Shell.getShell();
+            MAIN.post(() -> onShellReady(app, attempt, shell));
+        } catch (Exception error) {
+            if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+            MAIN.post(() -> failAttempt(attempt, error));
+        }
+    }
+
+    private static void onShellReady(Context app, int attempt, Shell shell) {
+        if (attempt != generation) return;
+        boolean granted = shell.isRoot();
+        PermissionManager.isRootPermissionGranted = granted;
+        rootAccess.setValue(granted);
+        if (!granted) {
+            failAttempt(attempt, new SecurityException("尚未获得 Root 授权"));
+            return;
+        }
+        try { bindRootService(app); }
+        catch (RuntimeException error) { failAttempt(attempt, error); }
+    }
+
+    private static void failAttempt(int attempt, Exception error) {
+        if (attempt != generation) return;
+        initializing = false;
+        MAIN.removeCallbacks(TIMEOUT);
+        complete(error);
     }
 
     private static void complete(Exception error) {

@@ -1,4 +1,9 @@
 <resources>
+    <string name="intercept_visual_edit">ビジュアル編集</string>
+    <string name="intercept_full_edit_title">完全なパラメータを編集</string>
+    <string name="intercept_full_edit_hint">カスタムオブジェクトの解析時にアプリの APK からクラスを読み込むことがあります。タップして値を編集またはオブジェクトを展開し、長押しで null に設定できます。</string>
+    <string name="intercept_visual_open_error">ビジュアル編集を開けません：%1$s</string>
+    <string name="intercept_visual_input_changed">現在の Intent が変更されました。編集画面を開き直してください。</string>
     <string name="extras_editor_title">Intent パラメータを編集</string>
     <string name="extras_editor_hint">値をタップして編集し、オブジェクトをタップして展開します。長押しで参照型を null に変更できます。保存すると変更が適用されます。</string>
     <string name="extras_root">パラメータ</string>

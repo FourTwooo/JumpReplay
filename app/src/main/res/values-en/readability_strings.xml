@@ -1,5 +1,7 @@
 <resources>
     <string name="detail_fields">Fields</string>
+    <string name="detail_expand_value">Expand</string>
+    <string name="detail_collapse_value">Collapse</string>
     <string name="detail_stack">Stack trace</string>
     <string name="detail_copy_full">Long press to copy full content</string>
     <string name="detail_copied">Copied to clipboard</string>

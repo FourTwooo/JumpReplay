@@ -27,6 +27,7 @@ import androidx.navigation.ui.AppBarConfiguration;
 import androidx.navigation.ui.NavigationUI;
 
 import com.fourtwo.hookintent.base.DetailPayloadStore;
+import com.fourtwo.hookintent.utils.ActivityWindowInsets;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ReleaseInfo;
@@ -117,6 +118,7 @@ public class MainActivity extends AppCompatActivity {
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        ActivityWindowInsets.styleDrawerBars(this, binding.getRoot());
 
         View headerView = binding.navView.getHeaderView(0);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(headerView, (header, insets) -> {
@@ -172,7 +174,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (SharedPreferencesUtils.getStr(this, Constants.FLOAT_WINDOW_CONFIG) == null) {
-            SharedPreferencesUtils.putStr(this, Constants.FLOAT_WINDOW_CONFIG, "{\"float_window\": true, \"my_float_window\": false}");
+            SharedPreferencesUtils.putStr(this, Constants.FLOAT_WINDOW_CONFIG, "{\"float_window\": false, \"my_float_window\": false}");
         }
     }
 
@@ -209,10 +211,6 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             } else if (itemId == R.id.nav_disabled) {
                 startActivity(new Intent(this, DisabledActivity.class));
-                drawer.get().closeDrawer(GravityCompat.START);
-                return true;
-            } else if (itemId == R.id.nav_feedback) {
-                openWebPage(Constants.GitHub_ISSUES_URL);
                 drawer.get().closeDrawer(GravityCompat.START);
                 return true;
             } else {

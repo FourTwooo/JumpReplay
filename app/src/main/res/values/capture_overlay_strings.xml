@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_overlay_start_label">开始</string>
+    <string name="capture_overlay_paused">已暂停捕获</string>
+    <string name="capture_overlay_clear_label">清空</string>
+    <string name="capture_overlay_empty_text">暂无捕获记录</string>
+    <string name="capture_overlay_unknown_app">未知应用</string>
+    <string name="capture_overlay_count_more" translatable="false">%1$d+</string>
+    <plurals name="capture_overlay_count_description">
+        <item quantity="other">%1$d 条捕获记录</item>
+    </plurals>
+    <string name="capture_overlay_count_more_description">至少 %1$d 条捕获记录</string>
+    <string name="capture_overlay_details_action">查看捕获详情</string>
+    <string name="capture_overlay_edit_action">编辑参数</string>
+    <string name="capture_overlay_delete_action">删除记录</string>
+    <string name="capture_overlay_resize_left">拖动左下角调整大小</string>
+    <string name="capture_overlay_resize_right">拖动右下角调整大小</string>
+    <string name="capture_overlay_enlarge">放大悬浮窗</string>
+    <string name="capture_overlay_shrink">缩小悬浮窗</string>
+</resources>

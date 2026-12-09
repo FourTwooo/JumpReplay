@@ -10,6 +10,7 @@ import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.*;
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.actions.*;
+import com.fourtwo.hookintent.utils.ActivityWindowInsets;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import java.util.*;
 
@@ -28,7 +29,9 @@ public class ActionWidgetConfigureActivity extends AppCompatActivity implements 
         pendingSelection=state != null ? state.getStringArrayList("selection") : null;
         if(pendingSelection == null) pendingSelection=ActionWidgetProvider.selection(this,widgetId);
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.screen_bg)); setContentView(root);
+        root.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.screen_bg));
+        setContentView(root);
+        ActivityWindowInsets.protectContent(this);
         Toolbar toolbar=new Toolbar(new androidx.appcompat.view.ContextThemeWrapper(this,R.style.Theme_HookIntent_AppBarOverlay)); toolbar.setTitle(R.string.action_widget_select);
         toolbar.setPopupTheme(R.style.Theme_HookIntent_PopupOverlay);
         toolbar.setNavigationIcon(R.drawable.action_back); toolbar.setNavigationOnClickListener(v -> finish());

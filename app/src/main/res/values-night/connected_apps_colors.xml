@@ -1,0 +1,5 @@
+<resources>
+    <color name="connected_apps_active_surface">#29463A</color>
+    <color name="connected_apps_active_text">#B2E5C7</color>
+    <color name="connected_apps_error_text">#F4B39F</color>
+</resources>

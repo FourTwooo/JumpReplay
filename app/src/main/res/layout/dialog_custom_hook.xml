@@ -26,10 +26,10 @@
                 android:layout_height="wrap_content"
                 app:endIconMode="custom"
                 app:endIconDrawable="@drawable/ic_search"
-                android:hint="Package Name"
                 style="@style/Widget.HookIntent.DialogTextInput">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/input_package_name"
+                    android:hint="Package Name"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@null"
@@ -51,10 +51,10 @@
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Method Name"
                 style="@style/Widget.HookIntent.DialogTextInput">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/input_method_name"
+                    android:hint="Method Name"
                     android:background="@null"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -76,10 +76,10 @@
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Class Name"
                 style="@style/Widget.HookIntent.DialogTextInput">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/input_class_name"
+                    android:hint="Class Name"
                     android:background="@null"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -104,10 +104,10 @@
                 <com.google.android.material.textfield.TextInputLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Category"
                     style="@style/Widget.HookIntent.DialogTextInput">
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/input_category"
+                        android:hint="Category"
                         android:background="@null"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -117,7 +117,7 @@
                         android:minHeight="48dp" />
                 </com.google.android.material.textfield.TextInputLayout>
             </com.google.android.material.card.MaterialCardView>
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/button_pick_color"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

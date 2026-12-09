@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_intent_flags_explain">Decode</string>
+    <string name="detail_intent_flags_title">Intent flags</string>
+    <string name="detail_intent_flags_empty">No flags set</string>
+    <string name="detail_intent_flags_unknown">Unrecognized bits: %1$s</string>
+</resources>

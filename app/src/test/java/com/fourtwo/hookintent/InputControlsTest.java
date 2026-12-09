@@ -65,30 +65,67 @@ public class InputControlsTest {
         }
     }
 
-    @Test public void longDetailValueStaysCompleteAndCopiesInFull() {
+    @Test public void longDetailValueFoldsExpandsAndCopiesInFull() {
         try (ActivityController<Host> controller = Robolectric.buildActivity(Host.class).setup()) {
             Host host = controller.get();
-            String value = "demo://example/path?payload=" + new String(new char[400]).replace('\0', 'x');
+            String value = "line one\nline two\nline three\nline four\nline five";
             com.fourtwo.hookintent.ui.detail.DetailAdapter adapter = new com.fourtwo.hookintent.ui.detail.DetailAdapter(
-                    java.util.Collections.singletonList(new androidx.core.util.Pair<>("scheme_raw_url", value)));
+                    java.util.Arrays.asList(new androidx.core.util.Pair<>("payload", value),
+                            new androidx.core.util.Pair<>("alternate", value.toUpperCase(java.util.Locale.ROOT)),
+                            new androidx.core.util.Pair<>("short", "short value")));
             androidx.recyclerview.widget.RecyclerView parent = new androidx.recyclerview.widget.RecyclerView(host);
             parent.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(host));
-            androidx.recyclerview.widget.RecyclerView.ViewHolder holder = adapter.createViewHolder(parent, 0);
-            adapter.bindViewHolder(holder, 0);
+            parent.setAdapter(adapter);
+            layoutDetailList(parent);
+            androidx.recyclerview.widget.RecyclerView.ViewHolder holder = parent.findViewHolderForAdapterPosition(0);
+            assertNotNull(holder);
             android.widget.TextView text = holder.itemView.findViewById(R.id.valueTextView);
-            holder.itemView.measure(android.view.View.MeasureSpec.makeMeasureSpec(320, android.view.View.MeasureSpec.EXACTLY),
-                    android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
-            holder.itemView.layout(0, 0, 320, holder.itemView.getMeasuredHeight());
+            android.widget.TextView toggle = holder.itemView.findViewById(R.id.detail_value_toggle);
+
+            assertEquals(3, text.getMaxLines());
+            assertEquals(android.text.TextUtils.TruncateAt.END, text.getEllipsize());
+            assertEquals(android.view.View.VISIBLE, toggle.getVisibility());
+            assertEquals(host.getString(R.string.detail_expand_value), toggle.getText().toString());
             assertEquals(value, text.getText().toString());
-            assertNull(text.getEllipsize());
             assertEquals(android.graphics.Typeface.MONOSPACE, text.getTypeface());
+            androidx.recyclerview.widget.RecyclerView.ViewHolder shortHolder = parent.findViewHolderForAdapterPosition(2);
+            assertNotNull(shortHolder);
+            assertEquals(android.view.View.GONE, shortHolder.itemView.findViewById(R.id.detail_value_toggle).getVisibility());
+
+            assertTrue(holder.itemView.performClick());
+            layoutDetailList(parent);
+            assertNull(text.getEllipsize());
+            assertTrue(text.getLineCount() > 3);
+            assertEquals(host.getString(R.string.detail_collapse_value), toggle.getText().toString());
+            assertTrue(holder.itemView.performClick());
+            layoutDetailList(parent);
+            assertEquals(3, text.getMaxLines());
+            assertEquals(host.getString(R.string.detail_expand_value), toggle.getText().toString());
+
             assertTrue(holder.itemView.performLongClick());
             AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
             dialog.getListView().performItemClick(null, 1, 1);
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) host.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
             assertEquals(value, clipboard.getPrimaryClip().getItemAt(0).getText().toString());
             dialog.dismiss();
+
+            androidx.recyclerview.widget.RecyclerView.ViewHolder reused = adapter.createViewHolder(parent, 0);
+            android.widget.TextView reusedToggle = reused.itemView.findViewById(R.id.detail_value_toggle);
+            for (int position = 0; position < 3; position++) {
+                adapter.onBindViewHolder(reused, position);
+                reused.itemView.measure(android.view.View.MeasureSpec.makeMeasureSpec(320, android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
+                reused.itemView.layout(0, 0, 320, reused.itemView.getMeasuredHeight());
+                assertEquals(position == 2 ? android.view.View.GONE : android.view.View.VISIBLE,
+                        reusedToggle.getVisibility());
+            }
         }
+    }
+
+    private static void layoutDetailList(androidx.recyclerview.widget.RecyclerView parent) {
+        parent.measure(android.view.View.MeasureSpec.makeMeasureSpec(320, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(600, android.view.View.MeasureSpec.EXACTLY));
+        parent.layout(0, 0, 320, 600);
     }
 
     @Test @Config(qualifiers = "night") public void nightDetailAndSearchUseReadableDarkSurfaces() {
@@ -97,7 +134,8 @@ public class InputControlsTest {
             android.view.View detail = host.getLayoutInflater().inflate(R.layout.fragment_detail, null);
             int background = ((android.graphics.drawable.ColorDrawable) detail.getBackground()).getColor();
             android.widget.TextView stack = detail.findViewById(R.id.tabTextView);
-            int code = ((android.graphics.drawable.ColorDrawable) stack.getBackground()).getColor();
+            int code = ((android.graphics.drawable.ColorDrawable) detail.findViewById(R.id.stackScrollView)
+                    .getBackground()).getColor();
             assertTrue(androidx.core.graphics.ColorUtils.calculateLuminance(background) < 0.1);
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(stack.getCurrentTextColor(), code) > 4.5);
             android.view.View home = host.getLayoutInflater().inflate(R.layout.fragment_home, null);

@@ -34,6 +34,23 @@ public class DataProcessor {
     public interface DataProcessedCallback { void onDataProcessed(ItemData itemData); }
     public void setJsonData(Map<String, Object> data) { jsonData = data == null ? new HashMap<>() : data; }
     public String getLastError() { return lastError; }
+
+    /** Whether any loaded field rule can exclude a matching capture. */
+    public boolean hasEnabledFilterRules() {
+        for (Object value : jsonData.values()) {
+            Map<String, Object> group = JsonHandler.getFilterKeyJson(value);
+            if (group == null) continue;
+            for (Object field : group.values()) {
+                List<Map<String, Object>> rules = JsonHandler.getFilterValueJson(field);
+                if (rules == null) continue;
+                for (Map<String, Object> rule : rules) {
+                    if (enabledFilterValue(rule) != null) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static final class DeduplicationCheckpoint {
         final String intent, scheme;
         DeduplicationCheckpoint(String intent, String scheme) { this.intent = intent; this.scheme = scheme; }
@@ -136,10 +153,14 @@ public class DataProcessor {
         List<Map<String, Object>> rules = JsonHandler.getFilterValueJson(group.get(key));
         if (rules == null) return false;
         for (Map<String, Object> rule : rules) {
-            if (Boolean.TRUE.equals(rule.get("type")) && rule.get("text") != null
-                    && value.equalsIgnoreCase(String.valueOf(rule.get("text")))) return true;
+            if (value.equalsIgnoreCase(enabledFilterValue(rule))) return true;
         }
         return false;
+    }
+
+    private static String enabledFilterValue(Map<String, Object> rule) {
+        Object text = rule.get("text");
+        return Boolean.TRUE.equals(rule.get("type")) && text != null ? String.valueOf(text) : null;
     }
 
     private boolean filterData(String category, Bundle bundle) {

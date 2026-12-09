@@ -1,0 +1,10 @@
+<resources>
+    <color name="intercept_input_surface">@color/screen_input</color>
+    <color name="intercept_input_idle">#748197</color>
+    <color name="intercept_input_active">@color/screen_accent</color>
+    <color name="intercept_menu_icon">@color/screen_secondary</color>
+    <color name="intercept_reset_outline">#748197</color>
+    <color name="intercept_send_active">@color/screen_accent</color>
+    <color name="intercept_send_label">@color/screen_bg</color>
+    <color name="intercept_send_ripple">#3317191E</color>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="library_parameter_add">パラメータを追加</string>
+    <string name="library_parameter_add_confirm">追加</string>
+    <string name="library_parameter_name">名前</string>
+    <string name="library_parameter_detail">パラメータの詳細</string>
+    <string name="library_parameter_open">パラメータ %1$s を表示</string>
+    <string name="library_parameter_expand">展開</string>
+    <string name="library_parameter_expand_named">%1$s を展開</string>
+    <string name="library_parameter_delete">パラメータを削除</string>
+    <string name="library_parameter_done">完了</string>
+    <string name="library_parameter_undo">元に戻す</string>
+    <string name="library_parameter_removed">%1$s を削除しました</string>
+    <string name="library_parameter_name_required">パラメータ名を入力してください</string>
+    <string name="library_parameter_duplicate">このパラメータ名は既に使用されています</string>
+</resources>

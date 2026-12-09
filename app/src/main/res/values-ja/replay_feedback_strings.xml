@@ -1,0 +1,7 @@
+<resources>
+    <string name="replay_feedback_sent">送信済み</string>
+    <string name="replay_feedback_confirmed">画面の表示を確認</string>
+    <string name="replay_feedback_failed">失敗：%1$s</string>
+    <string name="replay_feedback_no_activity">この起動を処理できる画面がありません</string>
+    <string name="replay_feedback_permission_denied">この起動方法では対象画面を開く権限がありません</string>
+</resources>

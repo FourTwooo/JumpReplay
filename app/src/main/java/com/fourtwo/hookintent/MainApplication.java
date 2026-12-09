@@ -8,6 +8,7 @@ import androidx.multidex.BuildConfig;
 
 import com.fourtwo.hookintent.manager.PermissionManager;
 import com.topjohnwu.superuser.Shell;
+import com.fourtwo.hookintent.utils.AppTheme;
 import com.fourtwo.hookintent.utils.ShizukuProcessBridge;
 
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
@@ -31,6 +32,8 @@ public class MainApplication extends Application {
         super.onCreate();
         // The offline object codec runs with an isolated UID and receives no privileged bridges.
         if (isolated()) return;
+
+        AppTheme.restore(this);
 
         String process=Build.VERSION.SDK_INT>=28 ? Application.getProcessName()
                 : com.fourtwo.hookintent.base.DataConverter.getCurrentProcessName(this);

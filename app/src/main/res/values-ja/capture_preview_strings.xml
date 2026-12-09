@@ -1,0 +1,7 @@
+<resources>
+    <string name="capture_preview_title">%1$s のプレビュー</string>
+    <string name="capture_preview_route_label">遷移先</string>
+    <string name="capture_preview_data_label">キャプチャ内容</string>
+    <string name="capture_preview_empty">表示できる遷移先やパラメータがありません</string>
+    <string name="capture_preview_truncated">記録をタップすると全体を表示できます</string>
+</resources>

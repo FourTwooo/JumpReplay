@@ -112,6 +112,31 @@ public class DataProcessorTest {
         assertNull(processor.getLastError());
     }
 
+    @Test public void captureFilterStatusTracksOnlyUsableEnabledRules() throws Exception {
+        DataProcessor processor = new DataProcessor(RuntimeEnvironment.getApplication());
+        assertFalse(processor.hasEnabledFilterRules());
+
+        JSONObject inactive = new JSONObject("{\"empty\":{},\"malformed\":[],\"intent\":{\"packageName\":["
+                + "false,{\"type\":false,\"text\":\"example.app\"},{\"type\":\"true\",\"text\":\"example.app\"},"
+                + "{\"type\":true}],\"from\":\"malformed\"}}");
+        processor.setJsonData(JsonHandler.toMap(inactive));
+        assertFalse(processor.hasEnabledFilterRules());
+
+        JSONObject active = new JSONObject("{\"scheme\":{\"scheme\":[{\"type\":true,\"text\":\"TeL\"}]}}");
+        processor.setJsonData(JsonHandler.toMap(active));
+        assertTrue(processor.hasEnabledFilterRules());
+        ArrayList<ItemData> records = new ArrayList<>();
+        processor.processBundle(scheme("tel:123"), records::add);
+        assertTrue(records.isEmpty());
+
+        processor.setJsonData(JsonHandler.toMap(inactive));
+        assertFalse(processor.hasEnabledFilterRules());
+        processor.processBundle(scheme("tel:123"), records::add);
+        assertEquals(1, records.size());
+        processor.setJsonData(null);
+        assertFalse(processor.hasEnabledFilterRules());
+    }
+
     @Test public void preservesArgumentsAndLabelsForHistoricalNavigationRecords() throws Exception {
         DataProcessor processor = new DataProcessor(RuntimeEnvironment.getApplication());
         ArrayList<ItemData> records = new ArrayList<>();

@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 
 /** Reverse RPC endpoint injected into an application. Large data travels through private pipes. */
 public final class ExtrasRuntime {
+    static final String TOP_LEVEL_EDIT = "top_level_edit";
     public static final int DISCOVER = 200;
     public static final int REQUEST = 201;
     public static final String HOST = "com.fourtwo.hookintent";
@@ -162,6 +163,7 @@ public final class ExtrasRuntime {
             String id = UUID.randomUUID().toString();
             sessions.put(id, entry);
             result.put("session", id);
+            result.put(TOP_LEVEL_EDIT, "true");
             fill(result, entry);
         } else {
             String id = request.getString("session");
@@ -177,6 +179,8 @@ public final class ExtrasRuntime {
             } else if ("merge".equals(op)) {
                 entry.session.merge(request.getString("text"), request.optString("originalText", ""));
                 fill(result, entry);
+            } else if ("editTopLevel".equals(op)) {
+                result.put("parcel", entry.session.editTopLevel(new JSONObject(request.getString("text"))));
             } else if ("close".equals(op)) sessions.remove(id);
             else throw new IllegalArgumentException("未知参数编辑操作");
         }

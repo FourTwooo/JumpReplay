@@ -15,6 +15,7 @@
     <string name="capture_overlay_clear_message">今回の記録を削除しますか？以前の記録とお気に入りは保持されます。</string>
     <string name="actions_title">クイックアクション</string>
     <string name="action_save">クイックアクションとして保存</string>
+    <string name="action_save_parameters">パラメータを保存</string>
     <string name="action_add">アクションを追加</string>
     <string name="action_edit">アクションを編集</string>
     <string name="action_name">アクション名</string>

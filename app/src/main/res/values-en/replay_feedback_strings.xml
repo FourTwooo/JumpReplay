@@ -1,0 +1,7 @@
+<resources>
+    <string name="replay_feedback_sent">Sent</string>
+    <string name="replay_feedback_confirmed">Arrival confirmed</string>
+    <string name="replay_feedback_failed">Failed: %1$s</string>
+    <string name="replay_feedback_no_activity">No screen can handle this launch</string>
+    <string name="replay_feedback_permission_denied">The current launch mode lacks permission to open the target screen</string>
+</resources>

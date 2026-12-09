@@ -1,6 +1,7 @@
 package com.fourtwo.hookintent;
 
 import android.annotation.SuppressLint;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -42,8 +43,11 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.fourtwo.hookintent.utils.ActivityWindowInsets;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.adapter.IntentInterceptAdapter;
 import com.fourtwo.hookintent.base.DetailPayloadStore;
@@ -53,6 +57,7 @@ import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.data.IntentMatchItem;
 import com.fourtwo.hookintent.databinding.ActivityIntentInterceptBinding;
 import com.fourtwo.hookintent.databinding.ContentInterceptMainBinding;
+import com.fourtwo.hookintent.library.IntentParameterDialog;
 import com.fourtwo.hookintent.manager.PermissionManager;
 import com.fourtwo.hookintent.replay.ExtrasClient;
 import com.fourtwo.hookintent.replay.ReplayFeedback;
@@ -90,7 +95,6 @@ public class IntentIntercept extends AppCompatActivity {
     private String editorDraftToken;
     private int previewGeneration;
     private Runnable previewTask;
-    private ExtrasClient previewClient;
     private ExtrasClient sendClient;
     private int sendGeneration;
     private final ExecutorService iconExecutor = Executors.newSingleThreadExecutor();
@@ -122,6 +126,7 @@ public class IntentIntercept extends AppCompatActivity {
         // 初始化布局绑定
         binding = ActivityIntentInterceptBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        ActivityWindowInsets.protectContent(this);
         setSupportActionBar(binding.toolbar);
 
         // 启用左上角的返回图标
@@ -143,6 +148,7 @@ public class IntentIntercept extends AppCompatActivity {
         if (savedInstanceState != null && savedInstanceState.getString("editor_draft_token") != null)
             getIntent().putExtra(DetailPayloadStore.EXTRA_TOKEN, savedInstanceState.getString("editor_draft_token"));
         handleIncomingIntent(getIntent());
+        binding.getRoot().requestFocus();
         binding.resetButton.setVisibility(View.GONE);
         contentBinding.urlTextView.addTextChangedListener(new TextWatcher() {
             @Override
@@ -190,16 +196,12 @@ public class IntentIntercept extends AppCompatActivity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        updateReplayFeedback();
-    }
-
-    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIncomingIntent(intent);
+        binding.getRoot().requestFocus();
+        WindowCompat.getInsetsController(getWindow(), binding.getRoot()).hide(WindowInsetsCompat.Type.ime());
     }
 
     private boolean isUiAlive() { return !isFinishing() && !isDestroyed(); }
@@ -636,6 +638,9 @@ public class IntentIntercept extends AppCompatActivity {
                 });
             });
             return true;
+        } else if (itemId == R.id.edit_intent_visual) {
+            openVisualEditor();
+            return true;
         } else if (itemId == R.id.edit_extras) {
             com.fourtwo.hookintent.replay.ReplayTasks.fromText(this, replayOrigin,
                     contentBinding.urlTextView.getText().toString(), originalTarget, originalUrlText, (current, failure) -> {
@@ -646,18 +651,10 @@ public class IntentIntercept extends AppCompatActivity {
                 record.putString(IntentPayloadCodec.KEY, IntentPayloadCodec.encode(current));
                 if (current.getComponent() != null && !record.containsKey("componentPackageName"))
                     record.putString("componentPackageName", current.getComponent().getPackageName());
-                com.fourtwo.hookintent.replay.ExtrasEditorDialog.show(this, record, edited -> {
+                com.fourtwo.hookintent.library.FullIntentParameterDialog.show(this, record,
+                        R.string.intercept_full_edit_title, R.string.extras_apply, edited -> {
                     try {
-                        Intent changed = IntentPayloadCodec.decode(this, edited);
-                        ItemData draft = new ItemData(null, "", edited.getString("component", ""), "", "", "", edited,
-                                "Intent", edited.getString("stack_trace", ""), edited.getString("uri", ""));
-                        String savedToken = DetailPayloadStore.save(this, draft);
-                        editorDraftToken = savedToken;
-                        getIntent().putExtra(DetailPayloadStore.EXTRA_TOKEN, savedToken);
-                        replayOrigin = new Bundle(edited);
-                        originalTarget = changed;
-                        originalUrlText = edited.getString("uri", originalUrlText);
-                        displayOriginalTarget();
+                        applyIntentSnapshot(edited);
                     } catch (Exception error) {
                         throw new IllegalStateException("无法应用参数：" + error.getMessage(), error);
                     }
@@ -679,11 +676,40 @@ public class IntentIntercept extends AppCompatActivity {
         return super.onOptionsItemSelected(menuItem);
     }
 
+    private void openVisualEditor() {
+        int generation = previewGeneration;
+        String text = contentBinding.urlTextView.getText().toString();
+        try {
+            IntentParameterDialog.show(this, text, edited -> {
+                if (generation != previewGeneration) {
+                    throw new IllegalStateException(getString(R.string.intercept_visual_input_changed));
+                }
+                if (!text.equals(edited)) contentBinding.urlTextView.setText(edited);
+            });
+        } catch (URISyntaxException | RuntimeException failure) {
+            String reason = failure.getMessage();
+            Toast.makeText(this, getString(R.string.intercept_visual_open_error,
+                    reason == null ? failure.getClass().getSimpleName() : reason), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void applyIntentSnapshot(Bundle edited) {
+        Intent changed = IntentPayloadCodec.decode(this, edited);
+        ItemData draft = new ItemData(null, "", edited.getString("component", ""), "", "", "", edited,
+                "Intent", edited.getString("stack_trace", ""), edited.getString("uri", ""));
+        String savedToken = DetailPayloadStore.save(this, draft);
+        editorDraftToken = savedToken;
+        getIntent().putExtra(DetailPayloadStore.EXTRA_TOKEN, savedToken);
+        replayOrigin = new Bundle(edited);
+        originalTarget = changed;
+        originalUrlText = edited.getString("uri", originalUrlText);
+        displayOriginalTarget();
+    }
 
     private void displayOriginalTarget() {
         contentBinding.urlTextView.setText(originalUrlText);
         int generation = invalidateReplayInput();
-        if (!originalUrlText.trim().isEmpty()) loadMatchingApps(originalTarget, generation);
+        if (!originalUrlText.trim().isEmpty()) previewMatchingApps(originalUrlText, generation);
     }
 
     private int invalidateReplayInput() {
@@ -691,10 +717,6 @@ public class IntentIntercept extends AppCompatActivity {
         if (previewTask != null) {
             uiHandler.removeCallbacks(previewTask);
             previewTask = null;
-        }
-        if (previewClient != null) {
-            previewClient.close();
-            previewClient = null;
         }
         contentBinding.recyclerView.setAdapter(null);
         contentBinding.urlInputLayout.setError(null);
@@ -708,47 +730,47 @@ public class IntentIntercept extends AppCompatActivity {
         int generation = invalidateReplayInput();
         previewTask = () -> {
             previewTask = null;
-            previewClient = ReplayTasks.fromText(this, replayOrigin,
-                    updatedText, originalTarget, originalUrlText, (target, error) -> {
-                        if (!isUiAlive() || generation != previewGeneration) return;
-                        previewClient = null;
-                        if (error == null) {
-                            loadMatchingApps(target, generation);
-                        } else {
-                            String message = error instanceof URISyntaxException
-                                    ? ((URISyntaxException) error).getReason() : error.getMessage();
-                            contentBinding.urlInputLayout.setError(message == null
-                                    ? error.getClass().getSimpleName() : message);
-                        }
-                    });
+            previewMatchingApps(updatedText, generation);
         };
         uiHandler.postDelayed(previewTask, 300);
     }
 
+    private void previewMatchingApps(String text, int generation) {
+        if (!isUiAlive() || generation != previewGeneration) return;
+        try {
+            loadMatchingApps(IntentReplay.forMatching(text, originalTarget, originalUrlText), generation);
+        } catch (URISyntaxException | RuntimeException error) {
+            String message = error instanceof URISyntaxException ? ((URISyntaxException) error).getReason()
+                    : error.getMessage();
+            contentBinding.urlInputLayout.setError(message == null ? error.getClass().getSimpleName() : message);
+        }
+    }
 
     private void handleReloadIntentClick() {
+        sendFromInput(null);
+    }
+
+    private void sendFromInput(ComponentName component) {
         boolean privileged = contentBinding.enableFeatureCheckbox.isChecked();
         String mode = contentBinding.dropdownSpinner.getSelectedItem().toString();
         int generation = cancelPendingSend();
-        ReplayFeedback.Attempt attempt = ReplayFeedback.begin(this, ReplayFeedback.INTERCEPTOR_KEY);
+        ReplayFeedback.Attempt attempt = ReplayFeedback.begin(this);
         binding.btnReloadIntent.setEnabled(false);
         sendClient = ReplayTasks.fromText(this, replayOrigin, contentBinding.urlTextView.getText().toString(),
                 originalTarget, originalUrlText, (target, error) -> {
                     if (!isUiAlive() || generation != sendGeneration) return;
                     sendClient = null;
                     binding.btnReloadIntent.setEnabled(true);
-                    if (error == null) launchReplay(target, privileged, mode, attempt);
-                    else finishReplay(attempt, error);
+                    if (error == null) {
+                        if (component != null) target.setComponent(component);
+                        launchReplay(target, privileged, mode, attempt);
+                    } else finishReplay(attempt, error);
                 });
     }
 
     private void onIntentMatchClick(Intent intent, int generation) {
         if (!isUiAlive() || generation != previewGeneration || intent == null) return;
-        cancelPendingSend();
-        binding.btnReloadIntent.setEnabled(true);
-        launchReplay(intent, contentBinding.enableFeatureCheckbox.isChecked(),
-                contentBinding.dropdownSpinner.getSelectedItem().toString(),
-                ReplayFeedback.begin(this, ReplayFeedback.INTERCEPTOR_KEY));
+        sendFromInput(intent.getComponent());
     }
 
     private int cancelPendingSend() {
@@ -768,11 +790,6 @@ public class IntentIntercept extends AppCompatActivity {
         if (error == null) attempt.sent();
         else attempt.failed(error);
         attempt.announce();
-        if (isUiAlive()) updateReplayFeedback();
-    }
-
-    private void updateReplayFeedback() {
-        ReplayFeedback.applySummary(contentBinding.replayFeedback, ReplayFeedback.INTERCEPTOR_KEY);
     }
 
     /**
@@ -804,7 +821,7 @@ public class IntentIntercept extends AppCompatActivity {
             }
         }
 
-        // Bind each row to the input revision that supplied its complete Intent.
+        // Each row selects a component. Replay resolves the current input with its full snapshot.
         contentBinding.recyclerView.setAdapter(new IntentInterceptAdapter(this, items,
                 selected -> onIntentMatchClick(selected, generation)));
     }
@@ -833,7 +850,6 @@ public class IntentIntercept extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         cancelPendingSend();
-        if (previewClient != null) previewClient.close();
         if (iconTask != null) iconTask.cancel(true);
         iconExecutor.shutdownNow();
         uiHandler.removeCallbacksAndMessages(null);

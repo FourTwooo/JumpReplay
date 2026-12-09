@@ -17,16 +17,15 @@
         android:padding="0dp"
         android:textSize="14sp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:ignore="MissingConstraints" />
+        app:layout_constraintTop_toTopOf="@id/dropdown_spinner"
+        app:layout_constraintBottom_toBottomOf="@id/dropdown_spinner" />
 
-
-    <Spinner
+    <com.fourtwo.hookintent.ui.widget.SendModeSpinner
         android:id="@+id/dropdown_spinner"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="11dp"
-        android:spinnerMode="dropdown"
+        android:minHeight="48dp"
+        android:spinnerMode="dialog"
         android:entries="@array/items_array"
         app:layout_constraintStart_toEndOf="@+id/enable_feature_checkbox"
         app:layout_constraintEnd_toEndOf="parent"
@@ -38,9 +37,12 @@
         style="@style/RoundedTextInputLayout"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        app:boxBackgroundColor="@color/intercept_input_surface"
+        app:boxStrokeColor="@color/intercept_input_outline"
+        app:errorTextColor="@color/red"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/enable_feature_checkbox">
+        app:layout_constraintTop_toBottomOf="@id/dropdown_spinner">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/url_text_view"
@@ -52,21 +54,10 @@
             android:minLines="6"
             android:overScrollMode="always"
             android:padding="8dp"
-            android:scrollbars="vertical" />
+            android:scrollbars="vertical"
+            android:textColor="@color/screen_text"
+            android:textColorHint="@color/screen_hint" />
     </com.google.android.material.textfield.TextInputLayout>
-
-    <TextView
-        android:id="@+id/replay_feedback"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:accessibilityLiveRegion="polite"
-        android:textColor="@color/screen_secondary"
-        android:textSize="13sp"
-        android:visibility="gone"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/url_input_layout" />
 
     <!-- 空白分隔控件 -->
     <Space
@@ -75,7 +66,7 @@
         android:layout_height="16dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/replay_feedback" />
+        app:layout_constraintTop_toBottomOf="@id/url_input_layout" />
 
     <!-- 匹配应用标题 -->
     <TextView

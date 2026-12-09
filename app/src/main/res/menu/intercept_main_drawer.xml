@@ -2,21 +2,38 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <item android:id="@+id/edit_extras" android:title="@string/extras_editor_title" app:showAsAction="never" />
+    <item
+        android:id="@+id/edit_intent_visual"
+        android:icon="@drawable/intent_visual_editor"
+        android:orderInCategory="0"
+        android:title="@string/intercept_visual_edit"
+        app:iconTint="@color/white"
+        app:showAsAction="always" />
     <item
         android:id="@+id/add_link"
         android:icon="@drawable/add_link"
-        android:orderInCategory="0"
-        android:tint="@color/white"
+        android:orderInCategory="1"
         android:title="@string/add_link"
-        app:showAsAction="ifRoom" />
+        app:iconTint="@color/white"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/edit_extras"
+        android:icon="@drawable/edit"
+        android:title="@string/intercept_full_edit_title"
+        app:iconTint="@color/intercept_menu_icon"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/disabled"
         android:icon="@drawable/disabled"
         android:title="@string/disabled"
+        app:iconTint="@color/intercept_menu_icon"
         app:showAsAction="never" />
 
 
-    <item android:id="@+id/action_save" android:title="@string/action_save" app:showAsAction="never" />
+    <item android:id="@+id/action_save"
+        android:icon="@drawable/action_save"
+        android:title="@string/action_save"
+        app:iconTint="@color/intercept_menu_icon"
+        app:showAsAction="never" />
 </menu>

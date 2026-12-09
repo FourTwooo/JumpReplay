@@ -34,7 +34,10 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,8 +61,7 @@ public final class ExtrasSession {
         if (parcelBase64 == null || parcelBase64.isEmpty()) throw new IllegalArgumentException("缺少完整 Intent 快照");
         this.loader = loader == null ? ExtrasSession.class.getClassLoader() : loader;
         restore(parcelBase64);
-        nodes.put("root", new Node("root", "Extras", new ArrayList<>(), Bundle.class));
-        paths.put("", "root");
+        resetNodes();
     }
 
     public synchronized String parcel() { return encoded; }
@@ -72,9 +74,7 @@ public final class ExtrasSession {
         try {
             Intent merged = IntentReplay.fromText(text, intent, originalText);
             restore(IntentPayloadCodec.encode(merged));
-            nodes.clear(); paths.clear(); nextId = 0;
-            nodes.put("root", new Node("root", "Extras", new ArrayList<>(), Bundle.class));
-            paths.put("", "root");
+            resetNodes();
             return encoded;
         } catch (Throwable error) {
             restore(before);
@@ -146,6 +146,89 @@ public final class ExtrasSession {
 
     public synchronized String set(String nodeId, String text, boolean makeNull) throws Exception {
         return setTyped(nodeId, null, text, makeNull);
+    }
+
+    /** Recreates a scalar extra from its recorded runtime type without loading app classes. */
+    public static void putScalarExtra(Bundle target, String key, String type, String value) {
+        if ("null".equals(type) && "null".equals(value)) target.putString(key, null);
+        else putBundle(target, key, parse(explicitType(type), value));
+    }
+
+    /** Applies a whole draft using its original ClassLoader and exact top-level Bundle keys. */
+    public synchronized String editTopLevel(JSONObject changes) throws Exception {
+        JSONObject updates = changes.getJSONObject("updates");
+        JSONObject additions = changes.getJSONObject("additions");
+        JSONArray removals = changes.getJSONArray("removals");
+        Set<String> removedNames = new HashSet<>();
+        for (int i = 0; i < removals.length(); i++) {
+            String key = removals.getString(i);
+            if (!extras.containsKey(key) || updates.has(key))
+                throw new IllegalArgumentException(key + " · 无法删除参数");
+            removedNames.add(key);
+        }
+        Map<String, Object> replacements = new LinkedHashMap<>();
+        for (Iterator<String> keys = updates.keys(); keys.hasNext();) {
+            String key = keys.next();
+            JSONObject change = updates.getJSONObject(key);
+            Object current = extras.get(key);
+            Class<?> type = current instanceof Enum ? ((Enum<?>) current).getDeclaringClass()
+                    : current == null ? null : current.getClass();
+            if (type == null || !scalar(type) || !type.getName().equals(change.getString("type"))) {
+                throw new IllegalArgumentException(key + " · 参数类型已变化或不可编辑");
+            }
+            replacements.put(key, parseTopLevelValue(key, type, change.getString("text")));
+        }
+        for (Iterator<String> keys = additions.keys(); keys.hasNext();) {
+            String key = keys.next();
+            if (key.trim().isEmpty()) throw new IllegalArgumentException("参数名不能为空");
+            if (extras.containsKey(key) && !removedNames.contains(key))
+                throw new IllegalArgumentException(key + " · 参数已存在");
+            JSONObject addition = additions.getJSONObject(key);
+            Class<?> type = explicitType(addition.getString("type"));
+            replacements.put(key, parseTopLevelValue(key, type, addition.getString("text")));
+        }
+        Bundle changed = new Bundle(extras);
+        for (String key : removedNames) changed.remove(key);
+        for (Map.Entry<String, Object> replacement : replacements.entrySet()) {
+            putBundle(changed, replacement.getKey(), replacement.getValue());
+        }
+        String before = encoded;
+        try {
+            Intent candidate = new Intent(intent).replaceExtras(changed);
+            restore(IntentPayloadCodec.encode(candidate));
+            for (Map.Entry<String, Object> replacement : replacements.entrySet()) {
+                if (!sameScalar(replacement.getValue(), extras.get(replacement.getKey())))
+                    throw new IllegalArgumentException(replacement.getKey() + " · 参数没有在重新解码后保留");
+            }
+            for (String key : removedNames) {
+                if (!additions.has(key) && extras.containsKey(key))
+                    throw new IllegalArgumentException(key + " · 无法删除参数");
+            }
+            resetNodes();
+            return encoded;
+        } catch (Throwable error) {
+            restore(before);
+            if (error instanceof VirtualMachineError) throw (VirtualMachineError) error;
+            if (error instanceof ThreadDeath) throw (ThreadDeath) error;
+            if (error instanceof Exception) throw (Exception) error;
+            throw new IllegalArgumentException("对象拒绝了修改: " + error.getClass().getSimpleName(), error);
+        }
+    }
+
+    private static Object parseTopLevelValue(String key, Class<?> type, String text) {
+        try {
+            return parse(type, text);
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException(key + " · " + error.getMessage(), error);
+        }
+    }
+
+    private void resetNodes() {
+        nodes.clear();
+        paths.clear();
+        nextId = 0;
+        nodes.put("root", new Node("root", "Extras", new ArrayList<>(), Bundle.class));
+        paths.put("", "root");
     }
 
     /** Explicit types are only accepted for previously untyped null container entries. */

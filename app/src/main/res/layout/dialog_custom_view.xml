@@ -63,7 +63,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingBottom="2dp"
-        android:textColor="@android:color/holo_red_dark"
+        android:textColor="@color/red"
         android:textStyle="bold"
         android:visibility="gone"
         android:textAppearance="@style/TextAppearance.HookIntent.DialogBody" />

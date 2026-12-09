@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_add_custom_row">カスタムスキームを追加</string>
+    <string name="blocker_group_selection_description">%1$s、%3$d 件中 %2$d 件のスキームを選択</string>
+    <string name="blocker_group_expand">スキームを展開</string>
+    <string name="blocker_group_collapse">スキームを折りたたむ</string>
+    <string name="blocker_edit_scheme">スキームを編集</string>
+    <string name="blocker_delete_scheme">カスタムスキームを削除しますか？</string>
+</resources>

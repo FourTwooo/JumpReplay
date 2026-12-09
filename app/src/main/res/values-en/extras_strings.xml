@@ -1,4 +1,9 @@
 <resources>
+    <string name="intercept_visual_edit">Visual editor</string>
+    <string name="intercept_full_edit_title">Edit full parameters</string>
+    <string name="intercept_full_edit_hint">Custom objects may require loading classes from an app APK. Tap to edit values or expand objects. Long press to set a reference to null.</string>
+    <string name="intercept_visual_open_error">Could not open the visual editor: %1$s</string>
+    <string name="intercept_visual_input_changed">The current Intent changed. Reopen the editor to edit it.</string>
     <string name="extras_editor_title">Edit Intent parameters</string>
     <string name="extras_editor_hint">Tap a value to edit or an object to expand its fields. Long press to set a reference to null. Save applies your changes.</string>
     <string name="extras_root">Parameters</string>

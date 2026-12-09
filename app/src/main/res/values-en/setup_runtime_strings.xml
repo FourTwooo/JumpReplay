@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_theme">Theme</string>
+    <string name="setup_theme_system">Follow system</string>
+    <string name="setup_theme_light">Light</string>
+    <string name="setup_theme_dark">Dark</string>
+    <string name="setup_permissions">Runtime access</string>
+    <string name="setup_in_app_overlay">In-app floating window</string>
+    <string name="setup_runtime_metadata_unavailable">Version information unavailable</string>
+    <string name="setup_root_detail">%1$s · UID 0</string>
+    <string name="setup_root_check">Tap to recheck root access</string>
+    <string name="setup_root_requesting">Checking root access…</string>
+    <string name="setup_root_authorization_help">Allow JumpReplay in your root manager and try again.</string>
+    <string name="setup_shizuku_open_manager">Tap to open Shizuku</string>
+    <string name="setup_shizuku_manager_help">Install or open Shizuku, start the service, and allow JumpReplay.</string>
+    <string name="setup_xposed_name_unknown">Unknown Xposed framework</string>
+    <string name="setup_xposed_api">API %1$d</string>
+</resources>

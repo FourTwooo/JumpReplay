@@ -1,0 +1,7 @@
+<resources>
+    <string name="capture_preview_title">%1$s preview</string>
+    <string name="capture_preview_route_label">Route</string>
+    <string name="capture_preview_data_label">Captured data</string>
+    <string name="capture_preview_empty">No route or parameters to preview</string>
+    <string name="capture_preview_truncated">Tap the capture to view the full contents</string>
+</resources>

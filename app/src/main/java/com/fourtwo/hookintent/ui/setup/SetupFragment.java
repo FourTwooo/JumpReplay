@@ -1,126 +1,80 @@
 package com.fourtwo.hookintent.ui.setup;
 
-import android.annotation.SuppressLint;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.Switch;
-import android.widget.TextView;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.os.LocaleListCompat;
 import androidx.core.view.MenuProvider;
-import androidx.lifecycle.Lifecycle;
-import androidx.annotation.NonNull;
-import androidx.cardview.widget.CardView;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
 
-import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.MainActivity;
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.JsonHandler;
 import com.fourtwo.hookintent.data.Constants;
-import com.fourtwo.hookintent.manager.PermissionManager;
+import com.fourtwo.hookintent.utils.AppDialogs;
+import com.fourtwo.hookintent.utils.AppTheme;
+import com.fourtwo.hookintent.utils.RootServiceApi;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
+import com.google.android.material.card.MaterialCardView;
+import com.topjohnwu.superuser.Shell;
 
 import java.util.Map;
 
 import rikka.shizuku.Shizuku;
+import rikka.shizuku.ShizukuProvider;
 
 public class SetupFragment extends Fragment {
-
     private static final String TAG = "SetupFragment";
-    private static final int REQUEST_CODE_SHIZUKU_PERMISSION = 1; // 请求权限的 request code
-
+    private static final int REQUEST_CODE_SHIZUKU_PERMISSION = 1;
     private static final String LANGUAGE_SYSTEM = "system";
     private static final String[] LANGUAGE_TAGS = {"system", "zh-CN", "en", "ja"};
 
-    private final Shizuku.OnRequestPermissionResultListener shizukuPermissionListener =
-            (requestCode, grantResult) -> {
-                if (requestCode == REQUEST_CODE_SHIZUKU_PERMISSION) {
-                    PermissionManager.isShizukuPermissionGranted =
-                            grantResult == PackageManager.PERMISSION_GRANTED;
-                    updateShizukuUI();
-                    Log.d(TAG, "权限请求结果: " +
-                            (PermissionManager.isShizukuPermissionGranted ? "已授权" : "未授权"));
-                }
-            };
+    private final Shizuku.OnBinderReceivedListener shizukuReceived = this::updateShizuku;
+    private final Shizuku.OnBinderDeadListener shizukuDied = this::updateShizuku;
+    private final Shizuku.OnRequestPermissionResultListener shizukuPermission = (requestCode, result) -> {
+        if (requestCode == REQUEST_CODE_SHIZUKU_PERMISSION) updateShizuku();
+    };
 
-    private Map<String, Boolean> FloatWindowConfig;
+    private PermissionCard shizukuCard;
+    private PermissionCard rootCard;
+    private PermissionCard xposedCard;
+    private Shell metadataShell;
+    private String rootVersion;
+    private String installedLsposedVersion;
+    private boolean requestingRootAccess;
 
-    // 将 View 的引用定义为成员变量
-    private CardView shizukuCard;
-    private TextView shizukuText;
-    private ImageView shizukuIcon;
-    private TextView shizukuDescription;
-
-    @SuppressLint({"SetTextI18n", "DefaultLocale"})
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        View view = inflater.inflate(R.layout.fragment_setup, container, false);
-        FloatWindowConfig = JsonHandler.strToBoolean(JsonHandler.jsonToMap(SharedPreferencesUtils.getStr(requireContext(), Constants.FLOAT_WINDOW_CONFIG)));
-        Log.d(TAG, "onCreateView: " + JsonHandler.jsonToMap(SharedPreferencesUtils.getStr(requireContext(), Constants.FLOAT_WINDOW_CONFIG)));
-
-        // 获取布局中的 CardView 和相关控件
-        shizukuCard = view.findViewById(R.id.card_shizuku_status);
-        shizukuText = shizukuCard.findViewById(R.id.shizuku_text);
-        shizukuIcon = shizukuCard.findViewById(R.id.shizuku_icon);
-        shizukuDescription = view.findViewById(R.id.shizuku_description);
-
-        CardView rootCard = view.findViewById(R.id.card_root_status);
-        TextView rootText = rootCard.findViewById(R.id.root_text);
-        ImageView rootIcon = rootCard.findViewById(R.id.root_icon);
-        TextView rootDescription = view.findViewById(R.id.root_description);
-
-        // 根据权限动态设置 Root 服务状态
-        if (PermissionManager.isRootPermissionGranted) {
-            rootText.setText(R.string.root_service_available);
-            rootIcon.setImageResource(R.drawable.baseline_check_circle_outline_24); // 成功图标
-            rootCard.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.light_green)); // 成功背景
-            rootDescription.setText("");
-        } else {
-            rootText.setText(R.string.root_service_unavailable);
-            rootIcon.setImageResource(R.drawable.outline_cancel_24); // 错误图标
-            rootCard.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.light_red)); // 错误背景
-            rootDescription.setText(R.string.partial_features_unavailable);
-        }
-
-        rootCard.setOnClickListener(v -> {
-        });
-
-        CardView xposedCard = view.findViewById(R.id.card_xposed_status);
-        TextView xposedText = xposedCard.findViewById(R.id.xposed_text);
-        ImageView xposedIcon = xposedCard.findViewById(R.id.xposed_icon);
-        TextView xposedDescription = view.findViewById(R.id.xposed_description);
-        // 根据权限动态设置 Root 服务状态
-        if (MainActivity.isXposed()) {
-            xposedText.setText(R.string.xposed_framework_available);
-            xposedIcon.setImageResource(R.drawable.baseline_check_circle_outline_24); // 成功图标
-            xposedCard.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.light_green)); // 成功背景
-            xposedDescription.setText("");
-        } else {
-            xposedText.setText(R.string.xposed_framework_unavailable);
-            xposedIcon.setImageResource(R.drawable.outline_cancel_24); // 错误图标
-            xposedCard.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.light_red)); // 错误背景
-            xposedDescription.setText(R.string.partial_features_unavailable_lspatch);
-        }
-        xposedCard.setOnClickListener(v -> {
-        });
-
-        return view;
+        return inflater.inflate(R.layout.fragment_setup, container, false);
     }
 
     @Override
     public void onViewCreated(@NonNull View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        shizukuCard = new PermissionCard(view.findViewById(R.id.card_shizuku_status));
+        rootCard = new PermissionCard(view.findViewById(R.id.card_root_status));
+        xposedCard = new PermissionCard(view.findViewById(R.id.card_xposed_status));
+        xposedCard.detail.setMaxLines(1);
+        xposedCard.detail.setEllipsize(TextUtils.TruncateAt.END);
 
         requireActivity().addMenuProvider(new MenuProvider() {
             @Override
@@ -139,102 +93,258 @@ public class SetupFragment extends Fragment {
             }
         }, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
 
-        // 确保 UI 更新逻辑在视图创建后调用
-        updateShizukuUI();
+        Shizuku.addBinderReceivedListenerSticky(shizukuReceived);
+        Shizuku.addBinderDeadListener(shizukuDied);
+        Shizuku.addRequestPermissionResultListener(shizukuPermission);
+        RootServiceApi.rootAccess().observe(getViewLifecycleOwner(), granted -> updateRootAndXposed());
+        initThemeRow(view);
+        initFloatWindowSwitches(view);
+    }
 
-        // 设置 Shizuku Card 的长按监听器
-        shizukuCard.setOnClickListener(v -> {
-            if (!PermissionManager.isShizukuPermissionGranted) {
-                if (PermissionManager.isBinderAvailable) {
-                    Shizuku.requestPermission(REQUEST_CODE_SHIZUKU_PERMISSION); // 请求 Shizuku 权限
-                    Log.d(TAG, "请求 Shizuku 权限中...");
-                } else {
-                    Log.d(TAG, "Shizuku 服务不可用");
-                }
-            }
-        });
-
-        // 添加 Shizuku 权限结果监听器
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
-
-
-        // 获取主开关和子开关
-        @SuppressLint("UseSwitchCompatOrMaterialCode") Switch mainSwitch = view.findViewById(R.id.float_window_main_switch);
-        @SuppressLint("UseSwitchCompatOrMaterialCode") Switch subSwitch = view.findViewById(R.id.float_window_sub_switch);
-
-        mainSwitch.setChecked(Boolean.TRUE.equals(FloatWindowConfig.get("float_window")));
-        if (mainSwitch.isChecked()) {
-            subSwitch.setEnabled(true);
-        }
-        subSwitch.setChecked(Boolean.TRUE.equals(FloatWindowConfig.get("my_float_window")));
-
-        // 设置主开关监听器
-        mainSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            // 根据主开关状态启用或禁用子开关
-            subSwitch.setEnabled(isChecked);
-            FloatWindowConfig.put("float_window", isChecked);
-            SharedPreferencesUtils.putStr(requireContext(), Constants.FLOAT_WINDOW_CONFIG, JsonHandler.mapToJson(JsonHandler.booleanToStr(FloatWindowConfig)));
-        });
-
-        subSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            FloatWindowConfig.put("my_float_window", isChecked);
-            SharedPreferencesUtils.putStr(requireContext(), Constants.FLOAT_WINDOW_CONFIG, JsonHandler.mapToJson(JsonHandler.booleanToStr(FloatWindowConfig)));
-        });
+    @Override
+    public void onResume() {
+        super.onResume();
+        updateShizuku();
+        updateRootAndXposed();
     }
 
     @Override
     public void onDestroyView() {
+        Shizuku.removeBinderReceivedListener(shizukuReceived);
+        Shizuku.removeBinderDeadListener(shizukuDied);
+        Shizuku.removeRequestPermissionResultListener(shizukuPermission);
+        shizukuCard = rootCard = xposedCard = null;
+        metadataShell = null;
+        rootVersion = installedLsposedVersion = null;
         super.onDestroyView();
-        // 移除监听器以避免内存泄漏
-        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);
     }
 
-    /**
-     * 更新 Shizuku 的 UI 状态
-     */
-    @SuppressLint("SetTextI18n")
-    private void updateShizukuUI() {
-        if (PermissionManager.isBinderAvailable) {
-            if (PermissionManager.isShizukuPermissionGranted) {
-                shizukuText.setText(R.string.shizuku_service_available);
-                shizukuIcon.setImageResource(R.drawable.baseline_check_circle_outline_24);
-                shizukuCard.setCardBackgroundColor(
-                        ContextCompat.getColor(requireContext(), R.color.light_green)
-                );
+    private void initThemeRow(View view) {
+        TextView value = view.findViewById(R.id.setup_theme_value);
+        value.setText(themeLabel(AppTheme.selected(requireContext())));
+        view.findViewById(R.id.setup_theme_row).setOnClickListener(row -> showThemeDialog(value));
+    }
 
-                int shizukuUid = Shizuku.getUid();
-                String shizukuMode = shizukuUid == 2000
-                        ? getString(R.string.mode_adb)
-                        : (shizukuUid == 0
-                        ? getString(R.string.mode_root)
-                        : getString(R.string.mode_unknown));
+    private void showThemeDialog(TextView value) {
+        Context context = requireContext();
+        AppTheme current = AppTheme.selected(context);
+        AppTheme[] choices = {AppTheme.SYSTEM, AppTheme.LIGHT, AppTheme.DARK};
+        String[] labels = new String[choices.length];
+        int checked = 0;
+        for (int i = 0; i < choices.length; i++) {
+            labels[i] = getString(themeLabel(choices[i]));
+            if (choices[i] == current) checked = i;
+        }
+        AppDialogs.builder(context)
+                .setTitle(R.string.setup_theme)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    AppTheme next = choices[which];
+                    if (next == current) return;
+                    value.setText(themeLabel(next));
+                    next.apply(context);
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
 
-                shizukuDescription.setText(
-                        getString(
-                                R.string.shizuku_status_detail,
-                                Shizuku.getVersion(),
-                                shizukuMode,
-                                shizukuUid
-                        )
-                );
-            } else {
-                shizukuText.setText(R.string.shizuku_service_unauthorized);
-                shizukuIcon.setImageResource(R.drawable.outline_cancel_24);
-                shizukuCard.setCardBackgroundColor(
-                        ContextCompat.getColor(requireContext(), R.color.light_red)
-                );
-                shizukuDescription.setText(R.string.shizuku_request_permission_hint);
-            }
-        } else {
-            shizukuText.setText(R.string.shizuku_service_unavailable);
-            shizukuIcon.setImageResource(R.drawable.outline_cancel_24);
-            shizukuCard.setCardBackgroundColor(
-                    ContextCompat.getColor(requireContext(), R.color.light_red)
-            );
-            shizukuDescription.setText(R.string.partial_features_unavailable);
+    private static int themeLabel(AppTheme theme) {
+        switch (theme) {
+            case LIGHT: return R.string.setup_theme_light;
+            case DARK: return R.string.setup_theme_dark;
+            default: return R.string.setup_theme_system;
         }
     }
 
+    private void initFloatWindowSwitches(View view) {
+        Map<String, Boolean> config = JsonHandler.strToBoolean(JsonHandler.jsonToMap(
+                SharedPreferencesUtils.getStr(requireContext(), Constants.FLOAT_WINDOW_CONFIG)));
+        SwitchCompat mainSwitch = view.findViewById(R.id.float_window_main_switch);
+        SwitchCompat subSwitch = view.findViewById(R.id.float_window_sub_switch);
+
+        mainSwitch.setChecked(Boolean.TRUE.equals(config.get("float_window")));
+        subSwitch.setEnabled(mainSwitch.isChecked());
+        subSwitch.setChecked(Boolean.TRUE.equals(config.get("my_float_window")));
+
+        mainSwitch.setOnCheckedChangeListener((button, checked) -> {
+            subSwitch.setEnabled(checked);
+            config.put("float_window", checked);
+            saveFloatWindowConfig(config);
+        });
+        subSwitch.setOnCheckedChangeListener((button, checked) -> {
+            config.put("my_float_window", checked);
+            saveFloatWindowConfig(config);
+        });
+    }
+
+    private void saveFloatWindowConfig(Map<String, Boolean> config) {
+        SharedPreferencesUtils.putStr(requireContext(), Constants.FLOAT_WINDOW_CONFIG,
+                JsonHandler.mapToJson(JsonHandler.booleanToStr(config)));
+    }
+
+    private void updateShizuku() {
+        if (shizukuCard == null) return;
+        try {
+            if (Shizuku.pingBinder() && !Shizuku.isPreV11()) {
+                if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                    shizukuCard.render(false, R.string.shizuku_service_unauthorized,
+                            getString(R.string.shizuku_request_permission_hint), view -> requestShizuku());
+                    return;
+                }
+
+                int api = Shizuku.getVersion();
+                int uid = Shizuku.getUid();
+                String mode = getString(uid == 2000 ? R.string.mode_adb
+                        : uid == 0 ? R.string.mode_root : R.string.mode_unknown);
+                String detail = api > 0 && uid >= 0 ? getString(R.string.shizuku_status_detail, api, mode, uid)
+                        : getString(R.string.setup_runtime_metadata_unavailable);
+                shizukuCard.render(true, R.string.shizuku_service_available, detail, view -> openShizukuManager());
+                return;
+            }
+        } catch (RuntimeException disconnected) {
+            Log.d(TAG, "Shizuku changed while reading its status", disconnected);
+        }
+        shizukuCard.render(false, R.string.shizuku_service_unavailable,
+                getString(R.string.setup_shizuku_open_manager), view -> requestShizuku());
+    }
+
+    private void requestShizuku() {
+        try {
+            if (Shizuku.pingBinder() && !Shizuku.isPreV11()) {
+                if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                    updateShizuku();
+                    openShizukuManager();
+                    return;
+                }
+                if (!Shizuku.shouldShowRequestPermissionRationale()) {
+                    Shizuku.requestPermission(REQUEST_CODE_SHIZUKU_PERMISSION);
+                    return;
+                }
+            }
+        } catch (RuntimeException disconnected) {
+            updateShizuku();
+        }
+        openShizukuManager();
+    }
+
+    private void openShizukuManager() {
+        Intent manager = requireContext().getPackageManager()
+                .getLaunchIntentForPackage(ShizukuProvider.MANAGER_APPLICATION_ID);
+        if (manager != null) {
+            try {
+                startActivity(manager);
+                return;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                Log.d(TAG, "Cannot open Shizuku manager", unavailable);
+            }
+        }
+        AppDialogs.builder(requireContext())
+                .setTitle(R.string.shizuku_service_unavailable)
+                .setMessage(R.string.setup_shizuku_manager_help)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void updateRootAndXposed() {
+        if (rootCard == null) return;
+        Shell shell = Shell.getCachedShell();
+        if (shell != null && !shell.isRoot()) shell = null;
+        Bundle framework = MainActivity.isXposed() ? XposedRuntimeInfo.current() : null;
+        if (metadataShell != shell) {
+            metadataShell = shell;
+            rootVersion = installedLsposedVersion = null;
+            if (shell != null) {
+                Shell authorized = shell;
+                boolean lookUpModule = framework != null && "LSPosed".equals(framework.getString(XposedRuntimeInfo.NAME))
+                        && framework.getString(XposedRuntimeInfo.VERSION) == null;
+                RuntimePermissionDetails.read(authorized, lookUpModule, (root, installed) -> {
+                    if (rootCard == null || metadataShell != authorized) return;
+                    rootVersion = root;
+                    installedLsposedVersion = installed;
+                    updateRootAndXposed();
+                });
+            }
+        }
+
+        if (shell != null) {
+            rootCard.render(true, R.string.root_service_available,
+                    rootVersion == null ? getString(R.string.setup_runtime_metadata_unavailable)
+                            : getString(R.string.setup_root_detail, rootVersion),
+                    requestingRootAccess ? null : view -> requestRootAccess());
+        } else if (requestingRootAccess) {
+            rootCard.render(false, R.string.root_service_unavailable,
+                    getString(R.string.setup_root_requesting), null);
+        } else {
+            rootCard.render(false, R.string.root_service_unavailable, getString(R.string.setup_root_check),
+                    view -> requestRootAccess());
+        }
+        updateXposed(framework);
+    }
+
+    private void requestRootAccess() {
+        requestingRootAccess = true;
+        updateRootAndXposed();
+        RootServiceApi.requestAccess(requireContext(), error -> {
+            requestingRootAccess = false;
+            if (rootCard == null) return;
+            updateRootAndXposed();
+            if (!isResumed()) return;
+            if (error == null) {
+                Toast.makeText(requireContext(), R.string.root_service_available, Toast.LENGTH_SHORT).show();
+            } else {
+                String message = error.getLocalizedMessage();
+                if (error instanceof SecurityException || message == null) {
+                    message = getString(R.string.setup_root_authorization_help);
+                }
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void updateXposed(Bundle framework) {
+        if (!MainActivity.isXposed()) {
+            xposedCard.render(false, R.string.xposed_framework_unavailable,
+                    getString(R.string.partial_features_unavailable_lspatch), null);
+            return;
+        }
+
+        String name = framework == null ? null : framework.getString(XposedRuntimeInfo.NAME);
+        String version = framework == null ? null : framework.getString(XposedRuntimeInfo.VERSION);
+        int api = framework == null ? 0 : framework.getInt(XposedRuntimeInfo.API);
+        String detail = name == null ? getString(R.string.setup_xposed_name_unknown) : name;
+        if (api > 0) detail += " · " + getString(R.string.setup_xposed_api, api);
+        String availableVersion = version != null ? version : installedLsposedVersion;
+        if (availableVersion != null) detail += " · " + availableVersion;
+        xposedCard.render(true, R.string.xposed_framework_available, detail, null);
+    }
+
+    private static final class PermissionCard {
+        private final MaterialCardView card;
+        private final ImageView icon;
+        private final TextView title;
+        private final TextView detail;
+        private final View actionIcon;
+
+        PermissionCard(MaterialCardView card) {
+            this.card = card;
+            icon = card.findViewById(R.id.permission_status_icon);
+            title = card.findViewById(R.id.permission_status_title);
+            detail = card.findViewById(R.id.permission_status_detail);
+            actionIcon = card.findViewById(R.id.permission_status_action);
+        }
+
+        void render(boolean granted, int titleResource, CharSequence statusDetail, View.OnClickListener action) {
+            int background = granted ? R.color.light_green : R.color.light_red;
+            card.setCardBackgroundColor(ContextCompat.getColor(card.getContext(), background));
+            icon.setImageResource(granted ? R.drawable.baseline_check_circle_outline_24 : R.drawable.outline_cancel_24);
+            title.setText(titleResource);
+            detail.setText(statusDetail);
+            card.setOnClickListener(action);
+            card.setClickable(action != null);
+            card.setFocusable(action != null);
+            actionIcon.setVisibility(action == null ? View.GONE : View.VISIBLE);
+        }
+    }
 
     private void showLanguageDialog() {
         String[] labels = new String[]{

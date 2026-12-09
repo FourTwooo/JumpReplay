@@ -32,7 +32,11 @@ public class IntentReplayTest {
     @Test public void editedDataStillKeepsArrayExtras() throws Exception {
         Intent original = new Intent(Intent.ACTION_VIEW, Uri.parse("demo://host/old"));
         original.putExtra("numbers", new int[]{9});
-        Intent replay = IntentReplay.fromText("demo://host/new?q=100%25", original, original.getDataString());
+        String changed = "demo://host/new?q=100%25";
+        Intent matching = IntentReplay.forMatching(changed, original, original.getDataString());
+        assertEquals(changed, matching.getDataString());
+        assertNull(matching.getExtras());
+        Intent replay = IntentReplay.fromText(changed, original, original.getDataString());
         assertArrayEquals(new int[]{9}, replay.getIntArrayExtra("numbers"));
         assertEquals("demo://host/new?q=100%25", replay.getDataString());
     }
@@ -42,9 +46,25 @@ public class IntentReplayTest {
         original.putExtra("name", "old");
         original.putExtra("numbers", new int[]{9});
         String source = original.toUri(Intent.URI_INTENT_SCHEME);
-        Intent replay = IntentReplay.fromText(source.replace("S.name=old", "S.name=new"), original, source);
+        String changed = source.replace("S.name=old", "S.name=new");
+        Intent matching = IntentReplay.forMatching(changed, original, source);
+        assertEquals(original.getData(), matching.getData());
+        assertNull(matching.getExtras());
+        Intent replay = IntentReplay.fromText(changed, original, source);
         assertEquals("new", replay.getStringExtra("name"));
         assertArrayEquals(new int[]{9}, replay.getIntArrayExtra("numbers"));
+    }
+
+    @Test public void newUriExtraCannotReplaceAHiddenCapturedExtra() throws Exception {
+        Intent original = new Intent(Intent.ACTION_VIEW, Uri.parse("demo://host/path"))
+                .putExtra("numbers", new int[]{9});
+        String source = original.toUri(Intent.URI_INTENT_SCHEME);
+        String conflicting = source.replace(";end", ";S.numbers=replaced;end");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> IntentReplay.fromText(conflicting, original, source));
+        assertTrue(error.getMessage().contains("numbers"));
+        assertArrayEquals(new int[]{9}, original.getIntArrayExtra("numbers"));
     }
 
     @Test public void editedPackageDoesNotConflictWithOldSelector() throws Exception {

@@ -40,8 +40,6 @@
     <string name="library_declared_title">Declared Activity</string>
     <string name="library_show_observations">Show captured Intents</string>
     <string name="library_copy_uri">Copy Intent URI</string>
-    <string name="library_open_interceptor">Open in Intent interceptor</string>
-    <string name="library_open_interceptor_error">Could not open the Intent interceptor</string>
     <string name="library_close">Close</string>
     <string name="library_permission">Required permission</string>
     <string name="library_alias">Alias target Activity</string>
@@ -74,6 +72,7 @@
     <string name="library_select_all">Select all results</string>
     <string name="library_selected_cleared">Selected caches cleared</string>
     <plurals name="library_selected_count">
+        <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
     <plurals name="library_clear_selected_apps_message">
@@ -84,4 +83,25 @@
         <item quantity="one">Clear the Intent cache for %1$d selected activity? Original captures are kept.</item>
         <item quantity="other">Clear the Intent cache for %1$d selected activities? Original captures are kept.</item>
     </plurals>
+    <string name="library_replay_pick_sample">Choose a cached sample</string>
+    <string name="library_replay_samples_label">Cached sample</string>
+    <string name="library_replay_parameters">Parameters</string>
+    <string name="library_replay_type_column">Type</string>
+    <string name="library_replay_value_column">Value</string>
+    <string name="library_replay_sample_label">Sample %1$d / %2$d</string>
+    <string name="library_replay_no_sample">This activity has no cached sample. You can send its default Intent.</string>
+    <string name="library_replay_mode">Replay method</string>
+    <string name="library_replay_normal">Normal launch</string>
+    <string name="library_replay_edit_unavailable">The original can be replayed. Editing is unavailable. %1$s</string>
+    <string name="library_replay_preserve_objects">Complex extras keep their original values.</string>
+    <string name="library_replay_default_sample">Default Intent</string>
+    <string name="library_replay_info">Activity information</string>
+    <string name="library_replay_data">Data URI</string>
+    <string name="library_replay_no_extras">No extras</string>
+    <string name="library_replay_partial_warning">The full Intent is missing. You can try replaying with the information available.</string>
+    <string name="library_replay_partial_action">Try partial replay</string>
+    <string name="library_replay_partial_title">Full Intent unavailable</string>
+    <string name="library_replay_partial_explanation">The Intent will be rebuilt from available cached information. Missing parameters and launch information will be omitted. The target page might not open.</string>
+    <string name="library_replay_omitted_parameters">Parameters to omit</string>
+    <string name="library_replay_partial_continue">Continue replay</string>
 </resources>

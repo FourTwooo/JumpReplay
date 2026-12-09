@@ -61,9 +61,18 @@ public final class ReplayClassLoaders {
         if (runtime == null && record.containsKey("loader_dex_paths")) {
             String[] paths = record.getStringArray("loader_dex_paths");
             String[] libraries = record.getStringArray("loader_native_paths");
-            return new dalvik.system.PathClassLoader(android.text.TextUtils.join(java.io.File.pathSeparator, paths == null ? new String[0] : paths),
-                    android.text.TextUtils.join(java.io.File.pathSeparator, libraries == null ? new String[0] : libraries),
-                    android.content.Intent.class.getClassLoader());
+            String dexPath = android.text.TextUtils.join(java.io.File.pathSeparator, paths == null ? new String[0] : paths);
+            String nativePath = android.text.TextUtils.join(java.io.File.pathSeparator, libraries == null ? new String[0] : libraries);
+            ClassLoader framework = android.content.Intent.class.getClassLoader();
+            return new ClassLoader(framework) {
+                private ClassLoader installedApp;
+
+                @Override protected synchronized Class<?> findClass(String name) throws ClassNotFoundException {
+                    // Framework values resolve in the parent without opening the installed APKs.
+                    if (installedApp == null) installedApp = new dalvik.system.PathClassLoader(dexPath, nativePath, framework);
+                    return installedApp.loadClass(name);
+                }
+            };
         }
         if (runtime == null && context.getPackageName().equals(ExtrasRuntime.HOST))
             throw new IllegalStateException("自定义对象必须通过原应用进程或隔离编辑进程处理");

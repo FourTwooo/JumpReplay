@@ -1,0 +1,15 @@
+<resources>
+    <string name="library_parameter_add">添加参数</string>
+    <string name="library_parameter_add_confirm">添加</string>
+    <string name="library_parameter_name">参数名</string>
+    <string name="library_parameter_detail">参数详情</string>
+    <string name="library_parameter_open">查看参数 %1$s</string>
+    <string name="library_parameter_expand">展开</string>
+    <string name="library_parameter_expand_named">展开 %1$s</string>
+    <string name="library_parameter_delete">删除参数</string>
+    <string name="library_parameter_done">完成</string>
+    <string name="library_parameter_undo">撤销</string>
+    <string name="library_parameter_removed">已移除 %1$s</string>
+    <string name="library_parameter_name_required">请输入参数名</string>
+    <string name="library_parameter_duplicate">参数名已存在</string>
+</resources>

@@ -1,50 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
+<com.fourtwo.hookintent.utils.BoundedDialogLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="horizontal"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
     android:padding="20dp">
-    <LinearLayout
-        android:id="@+id/linearLayout"
-        android:layout_width="0dp"
+
+    <TextView
+        android:id="@+id/all_package"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:ignore="MissingConstraints,UseCompoundDrawables"
-        app:layout_constraintEnd_toEndOf="parent">
-        <TextView
-            android:id="@+id/all_package"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="共0个应用"
-            android:textColor="@color/dialog_text"
-            android:textAppearance="@style/TextAppearance.HookIntent.DialogTitle" />
-        <Spinner
-            android:id="@+id/dropdown_spinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:spinnerMode="dropdown"
-            android:entries="@array/packages_array"
-            tools:ignore="MissingConstraints"
-            android:minHeight="48dp"
-            android:layout_marginTop="8dp" />
-    </LinearLayout>
+        android:text="共0个应用"
+        android:textAppearance="@style/TextAppearance.HookIntent.DialogTitle"
+        android:textColor="@color/dialog_text" />
+
+    <Spinner
+        android:id="@+id/dropdown_spinner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:entries="@array/packages_array"
+        android:minHeight="48dp"
+        android:spinnerMode="dropdown" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/packages_list"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:paddingBottom="8dp"
-        android:clipToPadding="false"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/linearLayout"
-        tools:ignore="MissingConstraints,NotSibling"
+        android:clipToPadding="false"
+        android:paddingBottom="8dp"
         tools:itemCount="2"
         tools:listitem="@layout/dialog_custom_packages_list" />
-</androidx.constraintlayout.widget.ConstraintLayout>
+</com.fourtwo.hookintent.utils.BoundedDialogLayout>

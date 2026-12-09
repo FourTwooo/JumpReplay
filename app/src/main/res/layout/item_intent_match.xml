@@ -28,6 +28,7 @@
         android:fontFamily="sans-serif-black"
         android:maxLines="1"
         android:text="@string/intent_app_name"
+        android:textColor="@color/screen_text"
         android:textSize="16sp"
         android:textStyle="bold"
         app:layout_constraintEnd_toStartOf="@id/open_button"

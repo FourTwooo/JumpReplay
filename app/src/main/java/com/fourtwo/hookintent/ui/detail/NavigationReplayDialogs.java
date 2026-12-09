@@ -10,7 +10,7 @@ import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.DataConverter;
 import com.fourtwo.hookintent.base.IntentPayloadCodec;
 import com.fourtwo.hookintent.data.ItemData;
-import com.fourtwo.hookintent.replay.ExtrasEditorDialog;
+import com.fourtwo.hookintent.library.FullIntentParameterDialog;
 import com.fourtwo.hookintent.replay.NavigationReplayTransport;
 import com.fourtwo.hookintent.replay.ReplayFeedback;
 import com.fourtwo.hookintent.ui.replay.ReplayTemplateDialogs;
@@ -20,10 +20,10 @@ import java.util.function.Consumer;
 final class NavigationReplayDialogs {
     private NavigationReplayDialogs() {}
 
-    static void editInApp(FragmentActivity activity, ItemData record, Bundle descriptor, String feedbackKey) {
+    static void editInApp(FragmentActivity activity, ItemData record, Bundle descriptor) {
         editArguments(activity, descriptor, R.string.navigation_replay_start,
                 R.string.navigation_replay_error, editedArguments -> {
-            ReplayFeedback.Attempt attempt = ReplayFeedback.begin(activity, feedbackKey);
+            ReplayFeedback.Attempt attempt = ReplayFeedback.begin(activity);
             try {
                 NavigationReplayTransport.launchRecorded(activity, record.getAppBundle(), descriptor, editedArguments,
                         attempt::sent, error -> {
@@ -55,7 +55,8 @@ final class NavigationReplayDialogs {
         if (arguments == null) return;
         // The typed editor uses a local Intent to carry the argument draft.
         Bundle draft = DataConverter.convertIntentToBundle(new Intent().putExtras(arguments));
-        ExtrasEditorDialog.show(activity, draft, R.string.navigation_replay_edit_title, confirm, edited -> {
+        // The captured call provides the parameter names and types used to validate replay.
+        FullIntentParameterDialog.showWithFixedSchema(activity, draft, R.string.navigation_replay_edit_title, confirm, edited -> {
             try {
                 Bundle editedArguments = IntentPayloadCodec.decode(edited).getExtras();
                 onEdited.accept(editedArguments == null ? Bundle.EMPTY : editedArguments);

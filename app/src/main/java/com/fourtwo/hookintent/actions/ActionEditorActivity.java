@@ -13,6 +13,7 @@ import androidx.appcompat.widget.Toolbar;
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.*;
 import com.fourtwo.hookintent.data.ItemData;
+import com.fourtwo.hookintent.library.FullIntentParameterDialog;
 import com.fourtwo.hookintent.utils.*;
 import com.fourtwo.hookintent.replay.*;
 import org.json.JSONObject;
@@ -50,16 +51,18 @@ public class ActionEditorActivity extends AppCompatActivity {
         });
     });
     @Override protected void onCreate(Bundle state) {
-        super.onCreate(state); setContentView(R.layout.activity_action_editor);
+        super.onCreate(state);
+        setContentView(R.layout.activity_action_editor);
+        ActivityWindowInsets.protectContent(this);
         Toolbar toolbar=findViewById(R.id.action_toolbar);
         toolbar.setTitle(R.string.action_edit); toolbar.setNavigationIcon(R.drawable.action_back);
         toolbar.setNavigationOnClickListener(v -> finish());
-        toolbar.getMenu().add(0,1,0,R.string.extras_editor_title);
+        toolbar.getMenu().add(0,1,0,R.string.intercept_full_edit_title);
         toolbar.setOnMenuItemClickListener(item -> { editExtras(); return true; });
         ((DialogScrollView)findViewById(R.id.shortcut_form)).setFullHeight(true);
         name=findViewById(R.id.shortcut_name); template=findViewById(R.id.intent_string);
-        ((com.google.android.material.textfield.TextInputLayout)findViewById(R.id.shortcut_name_box)).setHint(getString(R.string.action_name));
-        ((com.google.android.material.textfield.TextInputLayout)findViewById(R.id.shortcut_content_box)).setHint(getString(R.string.action_content));
+        name.setHint(R.string.action_name);
+        template.setHint(R.string.action_content);
         parameters=findViewById(R.id.dynamic_params_container); icon=findViewById(R.id.icon_preview);
         privileged=findViewById(R.id.enable_feature_checkbox); mode=findViewById(R.id.dropdown_spinner);
         save=findViewById(R.id.submit_button); save.setText(R.string.action_save); save.setEnabled(false);
@@ -166,7 +169,8 @@ public class ActionEditorActivity extends AppCompatActivity {
                 if(error != null) { error(error); return; }
                 try {
                     Bundle record=new Bundle(origin); record.putString(IntentPayloadCodec.KEY,IntentPayloadCodec.encode(target)); record.putString("uri",text);
-                    ExtrasEditorDialog.show(this,record,edited -> {
+                    FullIntentParameterDialog.show(this, record, R.string.intercept_full_edit_title,
+                            R.string.action_save_parameters, edited -> {
                         if(!alive()) return;
                         try {
                             String uri=edited.getString("uri",text);

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_theme">主题</string>
+    <string name="setup_theme_system">跟随系统</string>
+    <string name="setup_theme_light">浅色</string>
+    <string name="setup_theme_dark">深色</string>
+    <string name="setup_permissions">运行权限</string>
+    <string name="setup_in_app_overlay">应用内悬浮窗</string>
+    <string name="setup_runtime_metadata_unavailable">当前环境未提供版本信息</string>
+    <string name="setup_root_detail">%1$s · UID 0</string>
+    <string name="setup_root_check">点按重新检查 Root 授权</string>
+    <string name="setup_root_requesting">正在检查 Root 授权…</string>
+    <string name="setup_root_authorization_help">请在 Root 管理器中允许 JumpReplay 后重试。</string>
+    <string name="setup_shizuku_open_manager">点按打开 Shizuku</string>
+    <string name="setup_shizuku_manager_help">请安装或打开 Shizuku，启动服务后允许 JumpReplay。</string>
+    <string name="setup_xposed_name_unknown">未知 Xposed 框架</string>
+    <string name="setup_xposed_api">API %1$d</string>
+</resources>

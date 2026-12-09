@@ -31,6 +31,69 @@ public class ExtrasSessionTest {
         Intent result = IntentPayloadCodec.decode(record); result.setExtrasClassLoader(getClass().getClassLoader()); return result;
     }
 
+    @Test public void editsTopLevelExtrasWithoutReplacingUnrelatedObjects() throws Exception {
+        PostData payload = new PostData("initial", 7, 123L);
+        ExtrasSession session = session(new Intent("test.action")
+                .putExtra("payload", payload)
+                .putExtra("bytes", new byte[]{1, -2, 3})
+                .putExtra("dotted.field", 17)
+                .putExtra("replace", "old")
+                .putExtra("remove", (String) null));
+
+        session.editTopLevel(new JSONObject()
+                .put("updates", new JSONObject().put("dotted.field", typed("java.lang.Integer", "23")))
+                .put("additions", new JSONObject().put("new", typed("java.lang.Long", "2147483648"))
+                        .put("replace", typed("java.lang.Boolean", "true")))
+                .put("removals", new JSONArray().put("remove").put("replace")));
+
+        Intent edited = decode(session);
+        assertEquals("test.action", edited.getAction());
+        assertEquals(23, edited.getIntExtra("dotted.field", -1));
+        assertEquals(2147483648L, edited.getLongExtra("new", -1));
+        assertTrue(edited.getBooleanExtra("replace", false));
+        assertFalse(edited.hasExtra("remove"));
+        assertArrayEquals(new byte[]{1, -2, 3}, edited.getByteArrayExtra("bytes"));
+        PostData restored = edited.getParcelableExtra("payload");
+        assertEquals("initial", restored.title);
+        assertEquals(7, restored.quantity);
+        assertEquals(123L, restored.inherited);
+    }
+
+    @Test public void topLevelEditRejectsCollisionWithNullAndLeavesTheWholeDraftUnchanged() throws Exception {
+        ExtrasSession session = session(new Intent().putExtra("existing", (String) null)
+                .putExtra("keep", 7).putExtra("remove", true));
+        String before = session.parcel();
+        try {
+            session.editTopLevel(new JSONObject()
+                    .put("updates", new JSONObject().put("keep", typed("java.lang.Integer", "42")))
+                    .put("additions", new JSONObject().put("existing", typed("java.lang.String", "collision")))
+                    .put("removals", new JSONArray().put("remove")));
+            fail("Existing null is still an occupied parameter name");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("existing"));
+        }
+        assertEquals(before, session.parcel());
+        assertEquals(7, decode(session).getIntExtra("keep", -1));
+        assertTrue(decode(session).hasExtra("remove"));
+    }
+
+    private static JSONObject typed(String type, String text) throws Exception {
+        return new JSONObject().put("type", type).put("text", text);
+    }
+
+    @Test public void onlyAnOlderLiveEditorNeedsTheTopLevelSandboxFallback() {
+        Bundle opened = new Bundle();
+        opened.putString("environment", "app_process");
+        assertTrue(ExtrasClient.needsSandboxForTopLevelEdit(opened));
+
+        opened.putString(ExtrasRuntime.TOP_LEVEL_EDIT, "true");
+        assertFalse(ExtrasClient.needsSandboxForTopLevelEdit(opened));
+
+        opened.remove(ExtrasRuntime.TOP_LEVEL_EDIT);
+        opened.putString("environment", "installed_apk");
+        assertFalse(ExtrasClient.needsSandboxForTopLevelEdit(opened));
+    }
+
     @Test public void editsPrivateInheritedParcelableFieldsAndLeavesOriginalUntouched() throws Exception {
         PostData data = new PostData("initial", 7, 123L);
         Intent target = new Intent("test.action").putExtra("payload", data).putExtra("normal", 1);

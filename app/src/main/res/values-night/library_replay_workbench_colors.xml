@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="library_replay_workbench_surface">#1C2023</color>
+    <color name="library_replay_workbench_input">#181C1F</color>
+    <color name="library_replay_workbench_text">#F2F6F5</color>
+    <color name="library_replay_workbench_secondary">#ACB9B9</color>
+    <color name="library_replay_workbench_border">#6B797B</color>
+    <color name="library_replay_workbench_rule">#424D50</color>
+    <color name="library_replay_workbench_accent">#20E1D8</color>
+    <color name="library_replay_workbench_on_accent">#052524</color>
+    <color name="library_replay_workbench_disabled">#384548</color>
+</resources>

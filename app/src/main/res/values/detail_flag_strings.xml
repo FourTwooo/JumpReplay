@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_intent_flags_explain">解析</string>
+    <string name="detail_intent_flags_title">Intent 标志</string>
+    <string name="detail_intent_flags_empty">没有设置标志</string>
+    <string name="detail_intent_flags_unknown">未识别位：%1$s</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Widget.HookIntent.SettingsSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:thumb">@drawable/settings_switch_thumb</item>
+        <item name="showText">false</item>
+        <item name="splitTrack">false</item>
+        <item name="switchMinWidth">44dp</item>
+        <item name="thumbTint">@color/settings_switch_thumb_tint</item>
+        <item name="track">@drawable/settings_switch_track</item>
+        <item name="trackTint">@color/settings_switch_track_tint</item>
+    </style>
+</resources>

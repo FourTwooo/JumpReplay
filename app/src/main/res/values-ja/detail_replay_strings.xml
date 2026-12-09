@@ -15,11 +15,9 @@
     <string name="detail_capture_pending_observation">これは PendingIntent の作成または実行要求の記録です。再実行やエクスポートには、実際に配信された Intent の記録を使用してください。</string>
     <string name="detail_capture_pending_preview">候補の Intent URI（確認用）</string>
     <string name="detail_payload_checking">保存した Intent の内容を確認しています…</string>
-    <string name="detail_payload_full">完全な Intent を保存済み</string>
     <string name="detail_payload_uri_only">Intent URI のみ。URI に含まれるパラメーターで試行できます。</string>
     <string name="detail_payload_metadata_only">取得した項目のみ。再実行できません。</string>
     <string name="detail_payload_with_uri">%1$s · %2$s</string>
-    <string name="detail_payload_uri_available">URI をコピー可能</string>
     <string name="detail_payload_uri_unavailable">URI を利用できません</string>
     <string name="detail_payload_uri_lossy">URI では一部の内容が省略されています</string>
     <string name="detail_payload_parcel_error">完全な Intent の保存または読み込みエラー</string>

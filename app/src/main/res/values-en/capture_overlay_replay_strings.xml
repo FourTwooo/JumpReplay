@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_overlay_replay_unavailable">This capture has no available replay entry</string>
+    <string name="capture_overlay_edit_error">Could not edit: %1$s</string>
+    <string name="capture_overlay_detail_error">Could not open capture details: %1$s</string>
+</resources>

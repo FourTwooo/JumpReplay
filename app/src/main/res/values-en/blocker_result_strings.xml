@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_result_title">Blocker generated</string>
+    <string name="blocker_result_install">Install</string>
+    <string name="blocker_result_show_details">View details</string>
+    <string name="blocker_result_hide_details">Hide details</string>
+    <string name="blocker_result_path">APK path</string>
+    <string name="blocker_result_build_diagnostics">Build diagnostics</string>
+    <plurals name="blocker_result_rules">
+        <item quantity="one">%d scheme rule</item>
+        <item quantity="other">%d scheme rules</item>
+    </plurals>
+</resources>

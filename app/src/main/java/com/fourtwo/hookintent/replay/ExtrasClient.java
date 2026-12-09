@@ -12,7 +12,10 @@ import android.os.Message;
 import android.os.Messenger;
 import android.os.ParcelFileDescriptor;
 import com.fourtwo.hookintent.base.IntentPayloadCodec;
+import com.fourtwo.hookintent.base.JsonHandler;
 import com.fourtwo.hookintent.service.MessengerService;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -78,12 +81,22 @@ public final class ExtrasClient {
         this.context = context.getApplicationContext(); record = new Bundle(captureRecord);
     }
     public void open(Callback callback) {
+        open(false, callback);
+    }
+    public void openInSandbox(Callback callback) {
+        open(true, callback);
+    }
+    private void open(boolean sandboxOnly, Callback callback) {
         main.post(() -> {
             if (closed) { callback.complete(null, new IllegalStateException("参数编辑器已关闭")); return; }
             if (opening != null || session != null) { callback.complete(null, new IllegalStateException("参数编辑器已经连接")); return; }
             opening = callback;
             try {
                 record.putAll(ReplayClassLoaders.normalize(context, record));
+                if (sandboxOnly) {
+                    offlineOpen();
+                    return;
+                }
                 Intent intent = new Intent().setClassName(ExtrasRuntime.HOST, MessengerService.class.getName());
                 bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE);
                 if (!bound) offlineOpen();
@@ -120,6 +133,28 @@ public final class ExtrasClient {
     }
     public void merge(String text, String originalText, Callback callback) {
         request("merge", null, text, false, null, originalText, callback);
+    }
+    public void editTopLevel(JSONObject changes, Callback callback) {
+        request("editTopLevel", null, changes.toString(), false, null, callback);
+    }
+    public static boolean needsSandboxForTopLevelEdit(Bundle opened) {
+        return "app_process".equals(opened.getString("environment"))
+                && !"true".equals(opened.getString(ExtrasRuntime.TOP_LEVEL_EDIT));
+    }
+
+    /** Applies a verified codec reply while retaining the capture's source and route metadata. */
+    public static void updateDraft(Bundle draft, Bundle reply) throws JSONException {
+        String parcel = reply.getString("parcel");
+        if (parcel == null || parcel.isEmpty()) throw new IllegalStateException("未收到完整 Intent，修改尚未保存。");
+        Bundle changes = new Bundle();
+        if (reply.getString("sourcePackage") != null) changes.putString("packageName", reply.getString("sourcePackage"));
+        changes.putString(IntentPayloadCodec.KEY, parcel);
+        if (reply.containsKey("uri")) changes.putString("uri", reply.getString("uri"));
+        String display = reply.getString("intentExtras");
+        if (display != null) {
+            changes.putAll(JsonHandler.toBundle(new JSONObject().put("intentExtras", new JSONArray(display))));
+        }
+        draft.putAll(changes);
     }
     private void request(String operation, String node, String text, boolean makeNull, String type, Callback callback) {
         request(operation, node, text, makeNull, type, null, callback);

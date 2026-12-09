@@ -41,6 +41,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns capture ingestion independently of any Activity or Fragment. */
@@ -70,6 +71,7 @@ public final class CaptureRepository {
     };
     private final MutableLiveData<Boolean> hasMore = new MutableLiveData<>(false);
     private final MutableLiveData<String> errors = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> filterRulesActive = new MutableLiveData<>(false);
     private final MutableLiveData<MonitorPage> monitorItems = new MutableLiveData<>(MonitorPage.EMPTY) {
         @Override protected void onActive() { worker.execute(CaptureRepository.this::publishMonitorPage); }
     };
@@ -102,12 +104,14 @@ public final class CaptureRepository {
             reloadFilters();
             drainPending();
             publishSnapshot();
+            IntentLibrary.get(context).restoreLegacySnapshots(this);
         });
     }
 
     public LiveData<List<ItemData>> getItems() { return items; }
     public LiveData<Boolean> getHasMore() { return hasMore; }
     public LiveData<String> getErrors() { return errors; }
+    public LiveData<Boolean> getFilterRulesActive() { return filterRulesActive; }
 
     public static final class MonitorPage {
         private static final MonitorPage EMPTY = new MonitorPage(Collections.emptyList(), false);
@@ -181,6 +185,44 @@ public final class CaptureRepository {
             }
         }
         return null;
+    }
+
+    /** Reads a capture by its archive identity on a caller's worker thread. */
+    public Bundle readIntentCapture(long captureId) {
+        try (Cursor cursor = store.getReadableDatabase().query("captures", new String[]{"data"},
+                "id=?", new String[]{Long.toString(captureId)}, null, null, null)) {
+            return cursor.moveToFirst() ? readArchivedIntent(cursor.getString(0)) : null;
+        } catch (IOException | org.json.JSONException error) {
+            Log.w(TAG, "Cannot read archived Intent capture", error);
+            return null;
+        }
+    }
+
+    /** Looks up unlinked legacy samples only when the archive contains a unique match. */
+    public Bundle findUniqueIntentCapture(String indexedRoute, Predicate<Bundle> matches) {
+        String escaped = indexedRoute.toLowerCase(Locale.ROOT).replace("\\", "\\\\")
+                .replace("%", "\\%").replace("_", "\\_");
+        try (Cursor cursor = store.getReadableDatabase().query("captures", new String[]{"data"},
+                "search LIKE ? ESCAPE '\\'", new String[]{"%\n" + escaped + "\n%"},
+                null, null, null)) {
+            Bundle match = null;
+            while (cursor.moveToNext()) {
+                Bundle record = readArchivedIntent(cursor.getString(0));
+                if (record == null || !matches.test(record)) continue;
+                if (match != null) return null;
+                match = record;
+            }
+            return match;
+        } catch (IOException | org.json.JSONException error) {
+            Log.w(TAG, "Cannot establish a unique archived Intent capture", error);
+            return null;
+        }
+    }
+
+    private Bundle readArchivedIntent(String path) throws IOException, org.json.JSONException {
+        JSONObject stored = new JSONObject(readArchive(path));
+        return "Intent".equals(stored.optString("category"))
+                ? JsonHandler.toBundle(stored.getJSONObject("bundle")) : null;
     }
 
     public void append(Bundle message) { append(message, null, null); }
@@ -358,8 +400,10 @@ public final class CaptureRepository {
     }
 
     private void reloadFilters() {
-        try { processor.setJsonData(new JsonHandler().readJsonFromFile(context)); }
-        catch (Exception e) { fail(e, null); }
+        try {
+            processor.setJsonData(new JsonHandler().readJsonFromFile(context));
+            filterRulesActive.postValue(processor.hasEnabledFilterRules());
+        } catch (Exception e) { fail(e, null); }
     }
 
     private void drainPending() {
@@ -406,7 +450,7 @@ public final class CaptureRepository {
                             values.put("data", recordFile.getAbsolutePath());
                             values.put("search", (item.getAppName() + "\n" + item.getItem_from() + "\n"
                                     + item.getItem_data()).toLowerCase(Locale.ROOT));
-                            db.insertOrThrow("captures", null, values);
+                            item.setCaptureId(db.insertOrThrow("captures", null, values));
                         }
                         ContentValues completed = new ContentValues();
                         completed.put("processed", 1);

@@ -40,8 +40,6 @@
     <string name="library_declared_title">宣言された Activity</string>
     <string name="library_show_observations">捕捉した Intent を表示</string>
     <string name="library_copy_uri">Intent URI をコピー</string>
-    <string name="library_open_interceptor">Intent インターセプターで開く</string>
-    <string name="library_open_interceptor_error">Intent インターセプターを開けませんでした</string>
     <string name="library_close">閉じる</string>
     <string name="library_permission">必要な権限</string>
     <string name="library_alias">エイリアス先の Activity</string>
@@ -80,4 +78,25 @@
     <plurals name="library_clear_selected_activities_message">
         <item quantity="other">選択した %1$d 件の Activity の Intent キャッシュを消去しますか？元の捕捉記録は残ります。</item>
     </plurals>
+    <string name="library_replay_pick_sample">保存済みサンプルを選択</string>
+    <string name="library_replay_samples_label">保存済みサンプル</string>
+    <string name="library_replay_parameters">パラメータ</string>
+    <string name="library_replay_type_column">型</string>
+    <string name="library_replay_value_column">値</string>
+    <string name="library_replay_sample_label">サンプル %1$d / %2$d</string>
+    <string name="library_replay_no_sample">この Activity にサンプルはありません。既定の Intent を送信できます。</string>
+    <string name="library_replay_mode">再生方法</string>
+    <string name="library_replay_normal">通常起動</string>
+    <string name="library_replay_edit_unavailable">そのまま再生できます。パラメータは編集できません。%1$s</string>
+    <string name="library_replay_preserve_objects">複雑なパラメータは元の値を使います。</string>
+    <string name="library_replay_default_sample">既定の Intent</string>
+    <string name="library_replay_info">Activity 情報</string>
+    <string name="library_replay_data">データ URI</string>
+    <string name="library_replay_no_extras">追加パラメータなし</string>
+    <string name="library_replay_partial_warning">完全な Intent がありません。復元できる情報で再生を試せます。</string>
+    <string name="library_replay_partial_action">不足分を省いて再生</string>
+    <string name="library_replay_partial_title">完全な Intent がありません</string>
+    <string name="library_replay_partial_explanation">キャッシュから復元できる情報で Intent を作成します。不足しているパラメータや起動情報は省略され、対象ページが開かない場合があります。</string>
+    <string name="library_replay_omitted_parameters">省略するパラメータ</string>
+    <string name="library_replay_partial_continue">再生を続ける</string>
 </resources>

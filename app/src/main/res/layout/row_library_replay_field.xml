@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <LinearLayout
+            style="@style/Widget.HookIntent.LibraryReplay.NameColumn"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical">
+            <HorizontalScrollView
+                android:id="@+id/library_replay_field_name_scroll"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="match_parent"
+                android:clipToPadding="true" android:fadingEdgeLength="10dp"
+                android:minHeight="48dp" android:paddingStart="6dp" android:paddingEnd="6dp"
+                android:requiresFadingEdge="horizontal" android:scrollbars="none">
+                <TextView android:id="@+id/library_replay_field_name"
+                    android:layout_width="wrap_content" android:layout_height="match_parent"
+                    android:fontFamily="monospace" android:gravity="center_vertical|start"
+                    android:minHeight="48dp" android:singleLine="true" android:ellipsize="none"
+                    android:textColor="@color/library_replay_workbench_text" android:textSize="13sp"
+                    tools:text="productId" />
+            </HorizontalScrollView>
+            <androidx.appcompat.widget.AppCompatImageView android:id="@+id/library_parameter_open"
+                android:layout_width="17dp" android:layout_height="48dp" android:rotation="-90"
+                android:importantForAccessibility="no" android:visibility="gone"
+                app:srcCompat="@drawable/connected_apps_expand" app:tint="@color/library_replay_workbench_accent" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/library_replay_field_type_scroll"
+            style="@style/Widget.HookIntent.LibraryReplay.TypeColumn"
+            android:layout_height="match_parent"
+            android:clipToPadding="true"
+            android:fadingEdgeLength="10dp"
+            android:fillViewport="false"
+            android:minHeight="48dp"
+            android:paddingEnd="6dp"
+            android:requiresFadingEdge="horizontal"
+            android:scrollbars="none">
+
+            <TextView
+                android:id="@+id/library_replay_field_type"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:fontFamily="monospace"
+                android:gravity="center_vertical|start"
+                android:minHeight="48dp"
+                android:scrollHorizontally="true"
+                android:singleLine="true"
+                android:textColor="@color/library_replay_workbench_secondary"
+                android:textSize="13sp"
+                tools:text="Int" />
+        </HorizontalScrollView>
+
+        <FrameLayout
+            style="@style/Widget.HookIntent.LibraryReplay.ValueColumn"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
+
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/library_replay_field_input"
+                style="@style/Widget.HookIntent.LibraryReplay.FieldInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:maxLines="3"
+                tools:text="103857" />
+
+            <TextView
+                android:id="@+id/library_replay_field_value"
+                style="@style/Widget.HookIntent.LibraryReplay.FieldInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="4"
+                android:textColor="@color/library_replay_workbench_secondary"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/library_parameter_expand"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical|start"
+                android:text="@string/library_parameter_expand"
+                android:textAllCaps="false"
+                android:textColor="@color/library_replay_workbench_accent"
+                android:visibility="gone"
+                app:backgroundTint="@color/library_replay_workbench_input"
+                app:cornerRadius="8dp"
+                app:icon="@drawable/about_chevron"
+                app:iconGravity="end"
+                app:iconTint="@color/library_replay_workbench_accent"
+                app:strokeColor="@color/library_replay_workbench_rule"
+                app:strokeWidth="1dp" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <View
+        style="@style/Widget.HookIntent.LibraryReplay.Rule" />
+</LinearLayout>

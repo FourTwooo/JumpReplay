@@ -1,0 +1,15 @@
+<resources>
+    <string name="library_parameter_add">Add parameter</string>
+    <string name="library_parameter_add_confirm">Add</string>
+    <string name="library_parameter_name">Name</string>
+    <string name="library_parameter_detail">Parameter details</string>
+    <string name="library_parameter_open">View parameter %1$s</string>
+    <string name="library_parameter_expand">Expand</string>
+    <string name="library_parameter_expand_named">Expand %1$s</string>
+    <string name="library_parameter_delete">Remove parameter</string>
+    <string name="library_parameter_done">Done</string>
+    <string name="library_parameter_undo">Undo</string>
+    <string name="library_parameter_removed">Removed %1$s</string>
+    <string name="library_parameter_name_required">Enter a parameter name</string>
+    <string name="library_parameter_duplicate">This parameter name is already in use</string>
+</resources>

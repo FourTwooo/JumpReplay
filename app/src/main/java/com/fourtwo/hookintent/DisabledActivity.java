@@ -22,6 +22,7 @@ import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.fourtwo.hookintent.utils.ActivityWindowInsets;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.adapter.DisabledActivityAdapter;
 import com.fourtwo.hookintent.base.JsonHandler;
@@ -65,6 +66,7 @@ public class DisabledActivity extends AppCompatActivity {
 
         binding = ActivityDisabledBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        ActivityWindowInsets.protectContent(this);
         setSupportActionBar(binding.toolbar);
 
         // 启用左上角的返回图标
@@ -132,11 +134,12 @@ public class DisabledActivity extends AppCompatActivity {
         com.google.android.material.textfield.TextInputLayout inputBox =
                 new com.google.android.material.textfield.TextInputLayout(root.getContext());
         inputBox.setBoxBackgroundMode(com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE);
-        inputBox.setHint("Scheme 或正则表达式");
         inputBox.setEndIconMode(com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM);
         inputBox.setEndIconDrawable(R.drawable.regex);
         inputBox.setEndIconCheckable(true);
         final EditText input = new com.google.android.material.textfield.TextInputEditText(inputBox.getContext());
+        input.setBackground(null);
+        input.setHint("Scheme 或正则表达式");
         input.setSingleLine(true);
         inputBox.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(inputBox, new LinearLayout.LayoutParams(

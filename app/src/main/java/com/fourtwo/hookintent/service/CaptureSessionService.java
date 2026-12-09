@@ -25,6 +25,7 @@ import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.manager.CaptureMonitor;
 import com.fourtwo.hookintent.manager.HookStatusManager;
 import com.fourtwo.hookintent.utils.AppDialogs;
+import com.fourtwo.hookintent.utils.AppTheme;
 
 /** User-started capture session. Binding keeps the receive endpoint alive without a visible Activity. */
 public class CaptureSessionService extends Service {
@@ -158,7 +159,8 @@ public class CaptureSessionService extends Service {
 
     private void showOverlay() {
         if (overlay != null || windows == null) return;
-        CaptureOverlayPanel content = new CaptureOverlayPanel(this, new CaptureOverlayPanel.Actions() {
+        Context themed = AppTheme.selected(this).windowContext(this);
+        CaptureOverlayPanel content = new CaptureOverlayPanel(themed, new CaptureOverlayPanel.Actions() {
             @Override public void onToggleCapture() { HookStatusManager.toggleMonitorCapture(); }
             @Override public void onClear() { confirmClear(); }
             @Override public void onOpenDetails(ItemData item) { CaptureOverlayReplay.openDetails(CaptureSessionService.this, item); }
@@ -382,7 +384,7 @@ public class CaptureSessionService extends Service {
 
     private void confirmClear() {
         if (overlay == null || clearDialog != null) return;
-        AlertDialog dialog = AppDialogs.builder(this)
+        AlertDialog dialog = AppDialogs.builder(AppTheme.selected(this).windowContext(this))
                 .setTitle(R.string.capture_overlay_clear_title)
                 .setMessage(R.string.capture_overlay_clear_message)
                 .setNegativeButton(android.R.string.cancel, null)

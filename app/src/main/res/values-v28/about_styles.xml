@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Widget.HookIntent.AboutSection" parent="Base.Widget.HookIntent.AboutSection">
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+</resources>

@@ -40,8 +40,6 @@
     <string name="library_declared_title">系统声明的 Activity</string>
     <string name="library_show_observations">查看已捕获的 Intent</string>
     <string name="library_copy_uri">复制 Intent URI</string>
-    <string name="library_open_interceptor">转到意图拦截器</string>
-    <string name="library_open_interceptor_error">无法打开意图拦截器</string>
     <string name="library_close">关闭</string>
     <string name="library_permission">访问权限</string>
     <string name="library_alias">别名指向的 Activity</string>
@@ -80,4 +78,25 @@
     <plurals name="library_clear_selected_activities_message">
         <item quantity="other">清除所选 %1$d 项活动的 Intent 缓存？原始捕获记录会保留。</item>
     </plurals>
+    <string name="library_replay_pick_sample">选择缓存样例</string>
+    <string name="library_replay_samples_label">缓存样例</string>
+    <string name="library_replay_parameters">参数</string>
+    <string name="library_replay_type_column">类型</string>
+    <string name="library_replay_value_column">值</string>
+    <string name="library_replay_sample_label">样例 %1$d / %2$d</string>
+    <string name="library_replay_no_sample">此活动暂无缓存样例。可发送默认 Intent。</string>
+    <string name="library_replay_mode">重放方式</string>
+    <string name="library_replay_normal">普通发送</string>
+    <string name="library_replay_edit_unavailable">可原样重放，参数暂时无法编辑。%1$s</string>
+    <string name="library_replay_preserve_objects">复杂参数保留原值。</string>
+    <string name="library_replay_default_sample">默认 Intent</string>
+    <string name="library_replay_info">活动信息</string>
+    <string name="library_replay_data">数据 URI</string>
+    <string name="library_replay_no_extras">无附加参数</string>
+    <string name="library_replay_partial_warning">缺少完整 Intent，可忽略无法还原的信息后尝试重放。</string>
+    <string name="library_replay_partial_action">忽略缺失参数重放</string>
+    <string name="library_replay_partial_title">缺少完整 Intent</string>
+    <string name="library_replay_partial_explanation">将用缓存中能还原的信息重建 Intent。缺失的参数和启动信息会被省略，目标页面可能无法打开。</string>
+    <string name="library_replay_omitted_parameters">将省略的参数</string>
+    <string name="library_replay_partial_continue">继续重放</string>
 </resources>

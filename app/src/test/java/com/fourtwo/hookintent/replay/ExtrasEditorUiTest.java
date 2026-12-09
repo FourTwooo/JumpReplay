@@ -6,16 +6,18 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Looper;
 import android.view.View;
-import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.recyclerview.widget.RecyclerView;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.IntentPayloadCodec;
+import com.fourtwo.hookintent.library.FullIntentParameterDialog;
 import com.fourtwo.hookintent.service.MessengerService;
 
 import org.junit.Before;
@@ -31,6 +33,7 @@ import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowDialog;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.Assert.*;
 
@@ -47,12 +50,9 @@ public class ExtrasEditorUiTest {
         }
     }
 
-    @Before public void useOfflineProcessPath() {
+    @Before public void makeEditorEndpointsUnavailable() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).declareComponentUnbindable(
                 new ComponentName("com.fourtwo.hookintent", MessengerService.class.getName()));
-    }
-
-    @Before public void makeIsolatedEndpointUnavailable() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).declareComponentUnbindable(
                 new ComponentName("com.fourtwo.hookintent", ExtrasSandboxService.class.getName()));
     }
@@ -61,7 +61,8 @@ public class ExtrasEditorUiTest {
         Intent original = new Intent("example.action.OPEN");
         original.putExtra("name", "original");
         original.putExtra("count", 7);
-        Bundle nested = new Bundle(); nested.putString("inside", "child");
+        Bundle nested = new Bundle();
+        nested.putString("inside", "child");
         original.putExtra("nested", nested);
         Bundle result = new Bundle();
         result.putString(IntentPayloadCodec.KEY, IntentPayloadCodec.encode(original));
@@ -71,22 +72,28 @@ public class ExtrasEditorUiTest {
         return result;
     }
 
+    private static AlertDialog show(Host host, Bundle record, Consumer<Bundle> saved) {
+        FullIntentParameterDialog.show(host, record, R.string.intercept_full_edit_title, R.string.extras_save, saved);
+        return (AlertDialog) ShadowDialog.getLatestDialog();
+    }
+
     @Test public void unavailableEditorShowsRetryAndNeverEnablesSave() {
         AtomicReference<Bundle> saved = new AtomicReference<>();
         try (ActivityController<Host> controller = Robolectric.buildActivity(Host.class).setup()) {
-            ExtrasEditorDialog.show(controller.get(), record(), saved::set);
-            AlertDialog parent = (AlertDialog) ShadowDialog.getLatestDialog();
-            assertFalse(parent.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            AlertDialog dialog = show(controller.get(), record(), saved::set);
+            Button apply = dialog.findViewById(R.id.library_replay_send);
+            TextView status = dialog.findViewById(R.id.library_replay_status);
+            assertEquals(controller.get().getString(R.string.extras_loading), status.getText().toString());
+            assertFalse(apply.isEnabled());
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertFalse(parent.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
-            android.widget.Button retry = findButton(parent.getWindow().getDecorView(), controller.get().getString(R.string.extras_retry));
-            assertNotNull(retry);
+            assertFalse(apply.isEnabled());
+            Button retry = dialog.findViewById(R.id.library_parameter_retry);
             assertEquals(View.VISIBLE, retry.getVisibility());
             assertTrue(retry.isEnabled());
-            parent.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            apply.performClick();
             assertNull(saved.get());
-            assertTrue(parent.isShowing());
-            parent.dismiss();
+            assertTrue(dialog.isShowing());
+            dialog.dismiss();
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
@@ -96,15 +103,14 @@ public class ExtrasEditorUiTest {
         String encoded = original.getString(IntentPayloadCodec.KEY);
         AtomicReference<Bundle> saved = new AtomicReference<>();
         try (ActivityController<Host> controller = Robolectric.buildActivity(Host.class).setup()) {
-            ExtrasEditorDialog.show(controller.get(), original, saved::set);
-            AlertDialog parent = (AlertDialog) ShadowDialog.getLatestDialog();
+            AlertDialog dialog = show(controller.get(), original, saved::set);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            findButton(parent.getWindow().getDecorView(), controller.get().getString(R.string.extras_retry)).performClick();
+            dialog.findViewById(R.id.library_parameter_retry).performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertFalse(parent.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
-            parent.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            assertFalse(dialog.findViewById(R.id.library_replay_send).isEnabled());
+            dialog.findViewById(R.id.library_replay_close).performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertFalse(parent.isShowing());
+            assertFalse(dialog.isShowing());
             assertNull(saved.get());
             assertEquals(encoded, original.getString(IntentPayloadCodec.KEY));
             assertEquals("original", IntentPayloadCodec.decode(original).getStringExtra("name"));
@@ -112,26 +118,28 @@ public class ExtrasEditorUiTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-night")
-    public void narrowNightDialogLeavesVisibleSpaceForRowsAndButtons() throws Exception {
+    public void narrowNightDialogLeavesReplayControlsVisibleOnConnectionFailure() {
         try (ActivityController<Host> controller = Robolectric.buildActivity(Host.class).setup()) {
-            ExtrasEditorDialog.show(controller.get(), record(), ignored -> { });
-            AlertDialog parent = (AlertDialog) ShadowDialog.getLatestDialog();
-            View decor = parent.getWindow().getDecorView();
-            RecyclerView list = find(decor, RecyclerView.class);
+            FullIntentParameterDialog.showReplay(controller.get(), record(), "Replay", true, ignored -> { }, ignored -> { });
+            AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+            View decor = dialog.getWindow().getDecorView();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             int width = controller.get().getResources().getDisplayMetrics().widthPixels;
             int height = Math.round(controller.get().getResources().getDisplayMetrics().heightPixels * 0.8f);
             decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
             decor.layout(0, 0, width, height);
-            assertTrue("Rows need usable vertical space", list.getMeasuredHeight() >= 48);
-            assertTrue(list.getMeasuredWidth() > 0);
-            assertTrue(parent.getButton(AlertDialog.BUTTON_POSITIVE).getMeasuredWidth() > 0);
-            assertTrue(parent.getButton(AlertDialog.BUTTON_NEGATIVE).getMeasuredWidth() > 0);
-            assertTrue("Dialog text must remain visible at night", androidx.core.graphics.ColorUtils.calculateContrast(
-                    findButton(decor, controller.get().getString(R.string.extras_retry)).getCurrentTextColor(),
-                    androidx.core.content.ContextCompat.getColor(controller.get(), R.color.dialog_surface)) > 4.5);
-            parent.dismiss();
+            for (int id : new int[]{R.id.library_replay_title, R.id.library_replay_close,
+                    R.id.library_replay_send, R.id.library_replay_copy_link, R.id.library_parameter_retry}) {
+                View control = dialog.findViewById(id);
+                assertEquals(View.VISIBLE, control.getVisibility());
+                assertTrue(control.getMeasuredWidth() > 0);
+                assertTrue(control.getMeasuredHeight() > 0);
+            }
+            Button retry = dialog.findViewById(R.id.library_parameter_retry);
+            assertTrue("Retry text must remain visible at night", ColorUtils.calculateContrast(retry.getCurrentTextColor(),
+                    ContextCompat.getColor(retry.getContext(), R.color.library_replay_workbench_surface)) > 4.5);
+            dialog.dismiss();
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
@@ -139,29 +147,10 @@ public class ExtrasEditorUiTest {
     @Test public void destroyingActivityClosesDialogAndDiscardsPendingOpen() {
         AtomicReference<Bundle> saved = new AtomicReference<>();
         ActivityController<Host> controller = Robolectric.buildActivity(Host.class).setup();
-        ExtrasEditorDialog.show(controller.get(), record(), saved::set);
-        AlertDialog parent = (AlertDialog) ShadowDialog.getLatestDialog();
+        AlertDialog dialog = show(controller.get(), record(), saved::set);
         controller.pause().stop().destroy();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertFalse(parent.isShowing());
+        assertFalse(dialog.isShowing());
         assertNull(saved.get());
-    }
-
-    private static android.widget.Button findButton(View view, String label) {
-        if (view instanceof android.widget.Button && ((TextView)view).getText().toString().equals(label)) return (android.widget.Button)view;
-        if (view instanceof ViewGroup) for (int i = 0; i < ((ViewGroup)view).getChildCount(); i++) {
-            android.widget.Button found = findButton(((ViewGroup)view).getChildAt(i), label);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private static <T extends View> T find(View view, Class<T> type) {
-        if (type.isInstance(view)) return type.cast(view);
-        if (view instanceof ViewGroup) for (int i = 0; i < ((ViewGroup)view).getChildCount(); i++) {
-            T child = find(((ViewGroup)view).getChildAt(i), type);
-            if (child != null) return child;
-        }
-        return null;
     }
 }

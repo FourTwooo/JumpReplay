@@ -34,7 +34,9 @@
         <item name="strokeWidth">1dp</item>
     </style>
 
-    <style name="Widget.HookIntent.AboutSection" parent="TextAppearance.MaterialComponents.Body2">
+    <style name="Widget.HookIntent.AboutSection" parent="Base.Widget.HookIntent.AboutSection" />
+
+    <style name="Base.Widget.HookIntent.AboutSection" parent="TextAppearance.MaterialComponents.Body2">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">22dp</item>
@@ -43,6 +45,5 @@
         <item name="android:textColor">@color/screen_secondary</item>
         <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:accessibilityHeading">true</item>
     </style>
 </resources>

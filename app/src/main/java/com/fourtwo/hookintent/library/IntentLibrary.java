@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteDoneException;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.database.sqlite.SQLiteStatement;
 import android.net.Uri;
@@ -20,6 +21,7 @@ import androidx.lifecycle.MutableLiveData;
 
 import com.fourtwo.hookintent.base.JsonHandler;
 import com.fourtwo.hookintent.base.IntentCapturePayload;
+import com.fourtwo.hookintent.data.CaptureRepository;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.utils.AppInfoHelper;
@@ -47,7 +49,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/** An opt-in index of Intent observations independent of the capture archive. */
+/** An opt-in index of Intent observations and their replay payloads. */
 public final class IntentLibrary {
     public static final String PREFERENCE = "intent_library_enabled";
     static final ExecutorService UI_IO = Executors.newSingleThreadExecutor();
@@ -58,6 +60,8 @@ public final class IntentLibrary {
     private static final int MAX_PARAMETER_EXAMPLES = 4;
     private static final int MAX_URI = 16_384;
     private static final int MAX_EVIDENCE = 65_536;
+    private static final int REQUESTED_PACKAGE_IN_SHAPE = 8;
+    private static final String SAMPLE_REVISION = "id=? AND hits=? AND seen_at=?";
     private static IntentLibrary instance;
 
     public static synchronized IntentLibrary get(Context context) {
@@ -94,7 +98,7 @@ public final class IntentLibrary {
                 Map<String, Version> versions = new HashMap<>();
                 for (ItemData item : records) {
                     if (!"Intent".equals(item.getCategory())) continue;
-                    try { changed |= observe(db, item.getAppBundle(), versions); }
+                    try { changed |= observe(db, item.getAppBundle(), item.getCaptureId(), versions); }
                     catch (Exception error) { Log.w(TAG, "Cannot index an Intent capture", error); }
                 }
                 for (Bundle record : fragmentEvidence) {
@@ -151,9 +155,41 @@ public final class IntentLibrary {
                 new String[]{destinationPackage, String.valueOf(destinationVersionCode)}, "100");
     }
 
+    Map<String, Long> cachedCountsByApp() {
+        if (!new File(store.getDatabaseName()).isFile()) return Collections.emptyMap();
+        Map<String, Long> counts = new HashMap<>();
+        SQLiteDatabase db = store.getReadableDatabase();
+        try (Cursor rows = db.rawQuery("SELECT package_name, COUNT(*) FROM observations "
+                + "WHERE package_name<>'' GROUP BY package_name", null)) {
+            while (rows.moveToNext()) counts.put(rows.getString(0), rows.getLong(1));
+        }
+        try (Cursor rows = db.query("observations", new String[]{"payload"}, "package_name=''",
+                null, null, null, null)) {
+            // Unresolved observations appear under their source app in the activity list.
+            while (rows.moveToNext()) {
+                try {
+                    String source = new JSONObject(rows.getString(0)).optString("source");
+                    if (!source.isEmpty()) counts.merge(source, 1L, Long::sum);
+                } catch (JSONException error) { Log.w(TAG, "Cannot identify the source of a cached Intent", error); }
+            }
+        }
+        return counts;
+    }
+
     List<Observation> observationsForApp(String packageName) {
         if (packageName.isEmpty() || !new File(store.getDatabaseName()).isFile()) return Collections.emptyList();
         return observationsForApp(store.getReadableDatabase(), packageName);
+    }
+
+    String requestedPackage(Observation sample) {
+        if (!new File(store.getDatabaseName()).isFile()) return null;
+        try (Cursor row = store.getReadableDatabase().query("observations", new String[]{"shape"}, SAMPLE_REVISION,
+                sample.revisionArgs(), null, null, null)) {
+            return row.moveToFirst()
+                    ? new JSONArray(row.getString(0)).optString(REQUESTED_PACKAGE_IN_SHAPE, null) : null;
+        } catch (JSONException unreadable) {
+            return null;
+        }
     }
 
     private static List<Observation> observationsForApp(SQLiteDatabase db, String packageName) {
@@ -172,18 +208,83 @@ public final class IntentLibrary {
     }
 
     private static List<Observation> query(SQLiteDatabase db, String selection, String[] args, String limit) {
-        List<Observation> values = new ArrayList<>();
         try (Cursor rows = db.query("observations",
                 new String[]{"id", "payload", "hits", "seen_at"}, selection, args, null, null,
                 "seen_at DESC, id DESC", limit)) {
-            while (rows.moveToNext()) {
-                try {
-                    values.add(new Observation(rows.getLong(0), new JSONObject(rows.getString(1)),
-                            rows.getInt(2), rows.getLong(3)));
-                } catch (Exception error) { Log.w(TAG, "Cannot read cached Intent metadata", error); }
+            return readObservations(rows);
+        }
+    }
+
+    private static List<Observation> readObservations(Cursor rows) {
+        List<Observation> values = new ArrayList<>();
+        while (rows.moveToNext()) {
+            try {
+                values.add(new Observation(rows.getLong(0), new JSONObject(rows.getString(1)),
+                        rows.getInt(2), rows.getLong(3)));
+            } catch (JSONException | RuntimeException error) {
+                Log.w(TAG, "Cannot read cached Intent metadata", error);
             }
         }
         return values;
+    }
+
+    Bundle readSnapshot(Observation sample) {
+        if (!new File(store.getDatabaseName()).isFile()) return null;
+        // A scalar statement reads large parcels without putting them in a CursorWindow.
+        try (SQLiteStatement row = store.getReadableDatabase().compileStatement(
+                "SELECT replay_snapshot FROM observations WHERE " + SAMPLE_REVISION)) {
+            row.bindAllArgsAsStrings(sample.revisionArgs());
+            String encoded = row.simpleQueryForString();
+            return encoded == null || encoded.isEmpty() ? null : JsonHandler.toBundle(new JSONObject(encoded));
+        } catch (SQLiteDoneException missing) {
+            return null;
+        } catch (JSONException | RuntimeException error) {
+            Log.w(TAG, "Cannot read cached Intent snapshot", error);
+            return null;
+        }
+    }
+
+    void saveRecoveredSnapshot(Observation sample, Bundle capture) {
+        try {
+            ContentValues values = new ContentValues();
+            values.put("replay_snapshot", LibraryCaptureSource.encodeSnapshot(capture));
+            String missing = capture == null ? "replay_snapshot IS NULL"
+                    : "(replay_snapshot IS NULL OR replay_snapshot='')";
+            store.getWritableDatabase().update("observations", values,
+                    SAMPLE_REVISION + " AND " + missing, sample.revisionArgs());
+        } catch (JSONException | RuntimeException error) {
+            Log.w(TAG, "Cannot recover cached Intent snapshot", error);
+        }
+    }
+
+    /** Recover v1 samples on the archive worker before its queued history deletions. */
+    public void restoreLegacySnapshots(CaptureRepository archive) {
+        if (!new File(store.getDatabaseName()).isFile()) return;
+        try {
+            SQLiteDatabase db = store.getReadableDatabase();
+            long after = 0;
+            while (true) {
+                List<Observation> page;
+                long last;
+                try (Cursor rows = db.query("observations", new String[]{"id", "payload", "hits", "seen_at"},
+                        "replay_snapshot IS NULL AND id>?", new String[]{Long.toString(after)},
+                        null, null, "id ASC", Integer.toString(PAGE_SIZE))) {
+                    if (!rows.moveToLast()) return;
+                    last = rows.getLong(0);
+                    rows.moveToPosition(-1);
+                    page = readObservations(rows);
+                }
+                for (Observation sample : page) {
+                    // A verified complete URI already belongs to the sample and needs no archive.
+                    Bundle capture = sample.intentUri == null
+                            ? LibraryCaptureSource.findArchived(this, archive, sample) : null;
+                    saveRecoveredSnapshot(sample, capture);
+                }
+                after = last;
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Cannot recover legacy Intent snapshots", error);
+        }
     }
 
     void delete(Observation entry) {
@@ -288,7 +389,7 @@ public final class IntentLibrary {
         });
     }
 
-    private boolean observe(SQLiteDatabase db, Bundle record, Map<String, Version> versions) throws Exception {
+    private boolean observe(SQLiteDatabase db, Bundle record, long captureId, Map<String, Version> versions) throws Exception {
         if (record == null || IntentCapturePayload.isPendingObservation(record)) return false;
         String source = value(record.getString("packageName"));
         String componentPackage = value(record.getString("componentPackageName"));
@@ -346,6 +447,7 @@ public final class IntentLibrary {
                 .put("action", action).put("data", data).put("type", type).put("flags", flags)
                 .put("delivered", delivered).put("categories", qualifiers).put("extras", fields)
                 .put("extrasComplete", complete(record, extras)).put("uri", safeUri);
+        if (captureId > 0) payload.put("captureId", captureId);
         JSONArray shape = new JSONArray().put(destination).put(activity).put(destinationVersion.code)
                 .put(destinationVersion.updated).put(source).put(sourceVersion.code).put(sourceVersion.updated)
                 .put(delivered).put(requestedPackage).put(action).put(uriShape(data)).put(type).put(flags)
@@ -370,6 +472,7 @@ public final class IntentLibrary {
         String appLabel = destination.isEmpty() ? "" : AppInfoHelper.getAppInfo(context, destination).getAppName();
         values.put("summary", appLabel + " " + destination + " " + activity + " " + source + " " + action + " " + data + " " + fields);
         values.put("payload", payload.toString());
+        values.put("replay_snapshot", LibraryCaptureSource.encodeSnapshot(record));
         values.put("seen_at", timestamp);
         values.put("hits", previousHits == Integer.MAX_VALUE ? previousHits : previousHits + 1);
         if (previousHits == 0) {
@@ -462,6 +565,19 @@ public final class IntentLibrary {
                 && (raw == null || (raw instanceof List && ((List<?>) raw).size() == parameters.size()));
     }
 
+    static boolean matchesArchivedParameters(Observation sample, Bundle record) {
+        List<Parameter> captured = parameters(record);
+        if (!sample.parametersComplete || !complete(record, captured)
+                || captured.size() != sample.parameters.size()) return false;
+        for (int i = 0; i < captured.size(); i++) {
+            Parameter current = captured.get(i);
+            Parameter indexed = sample.parameters.get(i);
+            if (!current.name.equals(indexed.name) || !current.type.equals(indexed.type)
+                    || !current.example.equals(indexed.example)) return false;
+        }
+        return true;
+    }
+
     private static String safeUri(Bundle record, String raw, List<Parameter> parameters, String action,
             String data, String type, int flags, TreeSet<String> categories) {
         if (raw.isEmpty() || raw.length() > MAX_URI || record.getBoolean(IntentCapturePayload.URI_LOSSY)
@@ -528,6 +644,7 @@ public final class IntentLibrary {
 
     public static final class Observation {
         public final long id, destinationVersionCode, destinationLastUpdate, sourceVersionCode, sourceLastUpdate, seenAt;
+        final long captureId;
         public final String destinationPackage, activity, destinationVersionName, sourcePackage, sourceVersionName;
         public final String action, data, mimeType, intentUri;
         final String componentPackage, componentClass;
@@ -536,8 +653,13 @@ public final class IntentLibrary {
         public final List<Parameter> parameters;
         public final List<String> categories;
 
+        String[] revisionArgs() {
+            return new String[]{Long.toString(id), Integer.toString(count), Long.toString(seenAt)};
+        }
+
         Observation(long id, JSONObject data, int count, long seenAt) {
             this.id = id;
+            captureId = data.optLong("captureId");
             this.count = count;
             this.seenAt = seenAt;
             destinationPackage = data.optString("package");
@@ -583,13 +705,14 @@ public final class IntentLibrary {
 
     private static final class Store extends SQLiteOpenHelper {
         Store(Context context) {
-            super(context, new File(context.getNoBackupFilesDir(), "intent_library.db").getAbsolutePath(), null, 1);
+            super(context, new File(context.getNoBackupFilesDir(), "intent_library.db").getAbsolutePath(), null, 2);
         }
 
         @Override public void onCreate(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE observations(id INTEGER PRIMARY KEY AUTOINCREMENT,"
                     + "shape TEXT NOT NULL UNIQUE,package_name TEXT NOT NULL,target_version INTEGER NOT NULL,"
-                    + "summary TEXT NOT NULL,payload TEXT NOT NULL,hits INTEGER NOT NULL,seen_at INTEGER NOT NULL)");
+                    + "summary TEXT NOT NULL,payload TEXT NOT NULL,hits INTEGER NOT NULL,seen_at INTEGER NOT NULL,"
+                    + "replay_snapshot TEXT)");
             db.execSQL("CREATE INDEX intent_target ON observations(package_name,target_version)");
             db.execSQL("CREATE INDEX intent_latest ON observations(seen_at DESC,id DESC)");
             db.execSQL("CREATE TABLE fragment_evidence(id INTEGER PRIMARY KEY AUTOINCREMENT,package_name TEXT NOT NULL,"
@@ -599,6 +722,10 @@ public final class IntentLibrary {
         }
 
         @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            if (oldVersion == 1 && newVersion == 2) {
+                db.execSQL("ALTER TABLE observations ADD COLUMN replay_snapshot TEXT");
+                return;
+            }
             throw new IllegalStateException("Unsupported Intent library version " + newVersion);
         }
     }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connected_apps_title">Connected apps</string>
+    <string name="connected_apps_close">Close</string>
+    <string name="connected_apps_empty">No app processes have connected yet.</string>
+    <plurals name="connected_apps_count">
+        <item quantity="one">%d process connected</item>
+        <item quantity="other">%d processes connected</item>
+    </plurals>
+    <string name="connected_apps_app_unknown">Unknown app</string>
+    <string name="connected_apps_process_unknown">Unknown process</string>
+    <string name="connected_apps_main_process">Main process</string>
+    <string name="connected_apps_capture_active">Capturing</string>
+    <string name="connected_apps_capture_global_paused">Global pause</string>
+    <string name="connected_apps_capture_process_paused">Process paused</string>
+    <string name="connected_apps_capture_unknown">Status unknown</string>
+    <string name="connected_apps_received">Last received %1$s</string>
+    <string name="connected_apps_received_none">No records received</string>
+    <string name="connected_apps_error_none">No transfer errors</string>
+    <string name="connected_apps_error_delivery">Record delivery failed</string>
+    <string name="connected_apps_error_queue">Could not queue records</string>
+    <string name="connected_apps_error_unknown">Transfer error</string>
+    <string name="connected_apps_error_with_time">%1$s · %2$s</string>
+    <string name="connected_apps_process_full">Process %1$s</string>
+    <string name="connected_apps_uid">UID %1$d</string>
+    <string name="connected_apps_class">Application class %1$s</string>
+    <string name="connected_apps_details_expanded">Details expanded</string>
+    <string name="connected_apps_details_collapsed">Details collapsed</string>
+</resources>

@@ -60,7 +60,8 @@
         <item name="android:textColorHint">@color/dialog_hint</item><item name="android:includeFontPadding">true</item>
     </style>
     <style name="Widget.HookIntent.DialogTextInput" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-        <item name="boxStrokeColor">@color/dialog_accent</item><item name="boxStrokeWidth">1dp</item><item name="boxStrokeWidthFocused">2dp</item>
+        <item name="hintEnabled">false</item>
+        <item name="boxStrokeColor">@color/dialog_text_input_stroke</item><item name="boxStrokeWidth">1dp</item><item name="boxStrokeWidthFocused">2dp</item>
         <item name="boxBackgroundColor">@color/dialog_input_surface</item>
         <item name="boxCornerRadiusTopStart">8dp</item><item name="boxCornerRadiusTopEnd">8dp</item>
         <item name="boxCornerRadiusBottomStart">8dp</item><item name="boxCornerRadiusBottomEnd">8dp</item>

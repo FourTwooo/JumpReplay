@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_overlay_replay_unavailable">この記録には再生できるエントリがありません</string>
+    <string name="capture_overlay_edit_error">編集できませんでした：%1$s</string>
+    <string name="capture_overlay_detail_error">記録の詳細を開けませんでした：%1$s</string>
+</resources>

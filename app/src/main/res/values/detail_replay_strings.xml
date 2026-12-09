@@ -15,11 +15,9 @@
     <string name="detail_capture_pending_observation">这条记录来自 PendingIntent 的创建或触发。请使用实际送达的 Intent 记录来重放或导出。</string>
     <string name="detail_capture_pending_preview">候选 Intent URI（仅供查看）</string>
     <string name="detail_payload_checking">正在检查保存的 Intent 载荷…</string>
-    <string name="detail_payload_full">已保存完整 Intent</string>
     <string name="detail_payload_uri_only">仅有 Intent URI，可用其中的参数试跑</string>
     <string name="detail_payload_metadata_only">仅有捕获字段，无法重放</string>
     <string name="detail_payload_with_uri">%1$s · %2$s</string>
-    <string name="detail_payload_uri_available">URI 可复制</string>
     <string name="detail_payload_uri_unavailable">URI 不可用</string>
     <string name="detail_payload_uri_lossy">URI 省略了部分内容</string>
     <string name="detail_payload_parcel_error">完整 Intent 保存或读取失败</string>

@@ -17,11 +17,15 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import okhttp3.Call;
 import okhttp3.Callback;
+import okhttp3.Dns;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -48,6 +52,7 @@ public class NetworkClient {
     public interface JsonArrayCallback {
         void onSuccess(JSONArray data);
         void onFailure(String errorMessage);
+        void onLocalNetworkPermissionRequired();
     }
 
     public interface ReleaseListCallback {
@@ -113,13 +118,19 @@ public class NetworkClient {
         });
     }
 
-    public void getJsonArray(String url, JsonArrayCallback callback) {
+    public void getJsonArray(String url, boolean allowLocalNetwork, JsonArrayCallback callback) {
         Request request = buildJsonRequest(url);
+        OkHttpClient cloudClient = allowLocalNetwork ? client
+                : client.newBuilder().dns(NetworkClient::resolvePublicCloudAddresses).build();
 
-        client.newCall(request).enqueue(new Callback() {
+        cloudClient.newCall(request).enqueue(new Callback() {
             @Override
             public void onFailure(@NonNull Call call, @NonNull IOException e) {
-                mainHandler.post(() -> callback.onFailure("请求失败：" + e.getMessage()));
+                if (e instanceof LocalNetworkPermissionRequired) {
+                    mainHandler.post(callback::onLocalNetworkPermissionRequired);
+                } else {
+                    mainHandler.post(() -> callback.onFailure("请求失败：" + e.getMessage()));
+                }
             }
 
             @Override
@@ -164,6 +175,25 @@ public class NetworkClient {
             }
         });
     }
+
+    private static List<InetAddress> resolvePublicCloudAddresses(String hostname) throws UnknownHostException {
+        String name = hostname.toLowerCase(Locale.ROOT);
+        if (name.endsWith(".local") || name.endsWith(".local.")) {
+            throw new LocalNetworkPermissionRequired();
+        }
+        List<InetAddress> publicAddresses = new ArrayList<>();
+        for (InetAddress address : Dns.SYSTEM.lookup(hostname)) {
+            byte[] bytes = address.getAddress();
+            boolean uniqueLocalIpv6 = bytes.length == 16 && (bytes[0] & 0xFE) == 0xFC;
+            if (!address.isSiteLocalAddress() && !address.isLinkLocalAddress() && !uniqueLocalIpv6) {
+                publicAddresses.add(address);
+            }
+        }
+        if (publicAddresses.isEmpty()) throw new LocalNetworkPermissionRequired();
+        return publicAddresses;
+    }
+
+    private static final class LocalNetworkPermissionRequired extends UnknownHostException { }
 
     public void getReleases(String url, ReleaseListCallback callback) {
         Request request = buildJsonRequest(url);

@@ -19,7 +19,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.navigation.NavController;
@@ -28,7 +27,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.DiffUtil;
 import java.util.Objects;
 
-import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.JsonHandler;
 import com.fourtwo.hookintent.base.DetailPayloadStore;
@@ -36,6 +34,7 @@ import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.data.NavigationCaptureSource;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
+import com.fourtwo.hookintent.utils.UiContrast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -91,13 +90,14 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
         NavigationCaptureSource source = NavigationCaptureSource.forCategory(category);
         String color = COLORS.get(category);
         if (color == null && source != null) color = source.defaultColor();
+        int fill = Color.GRAY;
         if (color != null) {
-            try { background.setColor(Color.parseColor(color)); }
-            catch (IllegalArgumentException e) { background.setColor(Color.GRAY); }
-        } else {
-            background.setColor(Color.GRAY);
+            try { fill = Color.parseColor(color); }
+            catch (IllegalArgumentException ignored) { }
         }
+        background.setColor(fill);
         holder.category.setBackground(background);
+        UiContrast.styleBadge(holder.category, fill, R.color.screen_bg);
 
         holder.itemView.setOnClickListener(v -> {
             try {
@@ -112,7 +112,7 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
         });
 
         holder.itemView.setOnLongClickListener(v -> {
-            showPopupWindow(v, item);
+            CapturePreviewDialog.show(v.getContext(), item);
             return true;
         });
 
@@ -179,14 +179,6 @@ public class HomeAdapter extends RecyclerView.Adapter<HomeAdapter.ViewHolder> {
                         R.string.capture_icon_route_direction, route.callerName, route.targetName));
             });
         });
-    }
-
-    private void showPopupWindow(View view, ItemData item) {
-        AlertDialog.Builder builder = AppDialogs.builder(view.getContext());
-        builder.setTitle(item.getCategory())
-                .setMessage(String.valueOf(item.getItem_from()) + "\n\n" + String.valueOf(item.getItem_data()))
-                .setPositiveButton("OK", (dialog, which) -> dialog.dismiss())
-                .show();
     }
 
     public void removeItem(int position) {

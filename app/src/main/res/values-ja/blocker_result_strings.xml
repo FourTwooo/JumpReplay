@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_result_title">ブロッカーを生成しました</string>
+    <string name="blocker_result_install">インストール</string>
+    <string name="blocker_result_show_details">詳細を表示</string>
+    <string name="blocker_result_hide_details">詳細を閉じる</string>
+    <string name="blocker_result_path">APK のパス</string>
+    <string name="blocker_result_build_diagnostics">ビルド診断</string>
+    <plurals name="blocker_result_rules">
+        <item quantity="other">スキームルール %d 件</item>
+    </plurals>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="send_mode_text">#EBEBEF</color>
+    <color name="send_mode_arrow">#AAAAB1</color>
+    <color name="send_mode_trigger_surface">#343844</color>
+    <color name="send_mode_popup_surface">#2A2D35</color>
+    <color name="send_mode_popup_border">#464852</color>
+    <color name="send_mode_selected_surface">#414762</color>
+    <color name="send_mode_pressed_surface">#343844</color>
+</resources>

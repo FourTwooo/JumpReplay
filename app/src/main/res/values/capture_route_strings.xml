@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_icon_route_direction">发起应用 %1$s，目标应用 %2$s</string>
+</resources>

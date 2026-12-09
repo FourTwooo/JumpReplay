@@ -517,23 +517,7 @@ public class BlockerFragment extends Fragment {
                     updateSelectionControls();
                     emptyView.setVisibility(View.GONE);
 
-                    AlertDialog resultDialog = AppDialogs.builder(requireContext())
-                            .setTitle("构建结果")
-                            .setMessage(
-                                    getString(R.string.blocker_build_done) + "\n"
-                                            + signedApk.getAbsolutePath() + "\n\n"
-                                            + diagnose
-                            )
-                            .setPositiveButton("安装", (dialog, which) -> {
-                                try {
-                                    BlockerApkBuilder.install(requireContext(), signedApk);
-                                } catch (Exception installError) {
-                                    Toast.makeText(requireContext(), installError.getMessage(), Toast.LENGTH_LONG).show();
-                                }
-                            })
-                            .setNegativeButton(R.string.cancel, null)
-                            .show();
-                    trackDialog(resultDialog);
+                    showBuildResultDialog(finalSpec, signedApk, diagnose);
                 });
 
             } catch (Exception e) {
@@ -546,6 +530,45 @@ public class BlockerFragment extends Fragment {
                 });
             }
         });
+    }
+
+    private void showBuildResultDialog(JSONObject builtSpec, File signedApk, String diagnostics) {
+        AlertDialog.Builder builder = AppDialogs.builder(requireContext());
+        View result = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_blocker_result, null);
+        TextView appName = result.findViewById(R.id.blocker_result_app_name);
+        TextView packageName = result.findViewById(R.id.blocker_result_package);
+        TextView rulesSummary = result.findViewById(R.id.blocker_result_rule_count);
+        TextView apkPath = result.findViewById(R.id.blocker_result_apk_path);
+        TextView buildDiagnostics = result.findViewById(R.id.blocker_result_diagnostics);
+        View technicalDetails = result.findViewById(R.id.blocker_result_technical);
+        Button toggle = result.findViewById(R.id.blocker_result_details_toggle);
+
+        appName.setText(builtSpec.optString("blockerLabel", DEFAULT_BLOCKER_LABEL));
+        packageName.setText(builtSpec.optString("blockerPackage", DEFAULT_BLOCKER_PACKAGE));
+        // The build spec contains one rule per selected scheme and is the same snapshot the builder used.
+        JSONArray rules = builtSpec.optJSONArray("rules");
+        int ruleCount = rules == null ? 0 : rules.length();
+        rulesSummary.setText(getResources().getQuantityString(R.plurals.blocker_result_rules, ruleCount, ruleCount));
+        apkPath.setText(signedApk.getAbsolutePath());
+        buildDiagnostics.setText(diagnostics.trim());
+        toggle.setOnClickListener(view -> {
+            boolean expand = technicalDetails.getVisibility() != View.VISIBLE;
+            technicalDetails.setVisibility(expand ? View.VISIBLE : View.GONE);
+            toggle.setText(expand ? R.string.blocker_result_hide_details : R.string.blocker_result_show_details);
+        });
+
+        AlertDialog resultDialog = builder.setTitle(R.string.blocker_result_title)
+                .setView(result)
+                .setPositiveButton(R.string.blocker_result_install, (dialog, which) -> {
+                    try {
+                        BlockerApkBuilder.install(requireContext(), signedApk);
+                    } catch (Exception installError) {
+                        Toast.makeText(requireContext(), installError.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+        trackDialog(resultDialog);
     }
 
     private Map<String, DeepLinkRule> selectedSchemes() {

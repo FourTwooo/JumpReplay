@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connected_apps_title">连接应用</string>
+    <string name="connected_apps_close">关闭</string>
+    <string name="connected_apps_empty">尚未收到应用进程的连接。</string>
+    <plurals name="connected_apps_count">
+        <item quantity="other">%d 个进程已连接</item>
+    </plurals>
+    <string name="connected_apps_app_unknown">未知应用</string>
+    <string name="connected_apps_process_unknown">未知进程</string>
+    <string name="connected_apps_main_process">主进程</string>
+    <string name="connected_apps_capture_active">捕获中</string>
+    <string name="connected_apps_capture_global_paused">全局暂停</string>
+    <string name="connected_apps_capture_process_paused">进程暂停</string>
+    <string name="connected_apps_capture_unknown">状态未知</string>
+    <string name="connected_apps_received">最近接收 %1$s</string>
+    <string name="connected_apps_received_none">尚未收到记录</string>
+    <string name="connected_apps_error_none">暂无传输错误</string>
+    <string name="connected_apps_error_delivery">记录传输失败</string>
+    <string name="connected_apps_error_queue">暂存记录失败</string>
+    <string name="connected_apps_error_unknown">传输异常</string>
+    <string name="connected_apps_error_with_time">%1$s · %2$s</string>
+    <string name="connected_apps_process_full">进程 %1$s</string>
+    <string name="connected_apps_uid">UID %1$d</string>
+    <string name="connected_apps_class">应用类 %1$s</string>
+    <string name="connected_apps_details_expanded">详情已展开</string>
+    <string name="connected_apps_details_collapsed">详情已折叠</string>
+</resources>

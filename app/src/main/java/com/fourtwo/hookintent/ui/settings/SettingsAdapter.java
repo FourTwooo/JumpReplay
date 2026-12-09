@@ -23,6 +23,7 @@ import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.NavigationCaptureSource;
 import com.fourtwo.hookintent.utils.AppInfoHelper;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
+import com.fourtwo.hookintent.utils.UiContrast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -98,13 +99,17 @@ public class SettingsAdapter extends RecyclerView.Adapter<SettingsAdapter.Settin
             String COLORS_CONFIG = SharedPreferencesUtils.getStr(context, Constants.COLORS_CONFIG);
             Map<String, String> COLORS = JsonHandler.jsonToMap(COLORS_CONFIG);
 
-            if (COLORS.containsKey(category)) {
-                background.setColor(Color.parseColor(COLORS.get(category)));
-            } else {
-                NavigationCaptureSource source = NavigationCaptureSource.forCategory(category);
-                background.setColor(source == null ? Color.GRAY : Color.parseColor(source.defaultColor()));
+            NavigationCaptureSource source = NavigationCaptureSource.forCategory(category);
+            String color = COLORS.get(category);
+            if (color == null && source != null) color = source.defaultColor();
+            int fill = Color.GRAY;
+            if (color != null) {
+                try { fill = Color.parseColor(color); }
+                catch (IllegalArgumentException ignored) { }
             }
+            background.setColor(fill);
             holder.category.setBackground(background);
+            UiContrast.styleBadge(holder.category, fill, R.color.screen_surface);
         }
 
         Boolean isOpen = (Boolean) item.get("open");

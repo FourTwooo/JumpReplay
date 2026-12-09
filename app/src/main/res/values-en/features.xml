@@ -15,6 +15,7 @@
     <string name="capture_overlay_clear_message">Delete this session’s captures? Earlier captures and favourites are kept.</string>
     <string name="actions_title">Quick actions</string>
     <string name="action_save">Save as quick action</string>
+    <string name="action_save_parameters">Save parameters</string>
     <string name="action_add">Add action</string>
     <string name="action_edit">Edit action</string>
     <string name="action_name">Action name</string>

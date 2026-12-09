@@ -19,7 +19,9 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.fourtwo.hookintent.ui.settings.PackageAdapter;
 import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.utils.DialogScrollView;
 import com.fourtwo.hookintent.utils.StyledInputDialogHelper;
@@ -27,6 +29,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Test;
@@ -195,7 +198,7 @@ public class DialogsConsistencyTest {
                 View content = LayoutInflater.from(builder.getContext()).inflate(layout, null);
                 if (layout == R.layout.dialog_custom_hook) {
                     for (int id : new int[]{R.id.input_package_name, R.id.input_method_name, R.id.input_class_name, R.id.input_category}) {
-                        widget(content, id, TextInputEditText.class);
+                        assertOutlineWithInlineHint(widget(content, id, TextInputEditText.class));
                     }
                     widget(content, R.id.idTILQuery, TextInputLayout.class);
                     widget(content, R.id.input_title_args_index, EditText.class);
@@ -205,8 +208,8 @@ public class DialogsConsistencyTest {
                     widget(content, R.id.button_confirm, Button.class);
                     widget(content, R.id.button_pick_color, Button.class);
                 } else if (layout == R.layout.shortcut_config_dialog) {
-                    widget(content, R.id.shortcut_name, TextInputEditText.class);
-                    widget(content, R.id.intent_string, TextInputEditText.class);
+                    assertOutlineWithInlineHint(widget(content, R.id.shortcut_name, TextInputEditText.class));
+                    assertOutlineWithInlineHint(widget(content, R.id.intent_string, TextInputEditText.class));
                     widget(content, R.id.icon_preview, ImageView.class);
                     widget(content, R.id.add_param_button, ImageView.class);
                     widget(content, R.id.dynamic_params_container, LinearLayout.class);
@@ -237,12 +240,38 @@ public class DialogsConsistencyTest {
                 }
                 AlertDialog dialog = builder.setView(content).create();
                 dialog.show();
-                if (layout == R.layout.dialog_cloud_config || layout == R.layout.dialog_custom_packages
-                        || layout == R.layout.icon_selection_dialog) AppDialogs.sizeForList(dialog);
+                if (layout == R.layout.dialog_cloud_config || layout == R.layout.icon_selection_dialog) {
+                    AppDialogs.sizeForList(dialog);
+                }
                 measureDialog(dialog);
                 assertTrue(dialog.isShowing());
                 dialog.dismiss();
             }
+        }
+    }
+
+    @Test public void customHookPackagePickerShowsAndSelectsApps() {
+        try (ActivityController<HostActivity> controller = Robolectric.buildActivity(HostActivity.class).setup()) {
+            AlertDialog.Builder builder = AppDialogs.builder(controller.get());
+            View content = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_custom_packages, null);
+            RecyclerView apps = widget(content, R.id.packages_list, RecyclerView.class);
+            apps.setLayoutManager(new LinearLayoutManager(builder.getContext()));
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (int i = 0; i < 30; i++) {
+                rows.add(Map.of("appName", "Test app " + i, "packageName", "test.app" + i, "version", ""));
+            }
+            List<String> picked = new ArrayList<>();
+            apps.setAdapter(new PackageAdapter(rows, picked::add));
+            AlertDialog dialog = builder.setView(content).show();
+            measureDialog(dialog);
+
+            assertTrue("App list must not collapse to zero height", apps.getHeight() > 0);
+            assertTrue(apps.canScrollVertically(1));
+            RecyclerView.ViewHolder first = apps.findViewHolderForAdapterPosition(0);
+            assertNotNull(first);
+            first.itemView.performClick();
+            assertEquals(List.of("test.app0"), picked);
+            dialog.dismiss();
         }
     }
 
@@ -278,6 +307,14 @@ public class DialogsConsistencyTest {
         View view = root.findViewById(id);
         assertNotNull("Missing runtime widget " + id, view);
         return type.cast(view);
+    }
+
+    private static void assertOutlineWithInlineHint(TextInputEditText input) {
+        TextInputLayout box = (TextInputLayout) input.getParent().getParent();
+        assertFalse(box.isHintEnabled());
+        assertEquals(TextInputLayout.BOX_BACKGROUND_OUTLINE, box.getBoxBackgroundMode());
+        assertNotNull(input.getHint());
+        assertTrue(input.getHint().length() > 0);
     }
 
     private static DialogScrollView findScroll(View root) {

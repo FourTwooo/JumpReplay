@@ -15,6 +15,7 @@
     <string name="capture_overlay_clear_message">删除本次捕获的记录？之前的捕获记录和收藏会保留。</string>
     <string name="actions_title">快捷动作</string>
     <string name="action_save">保存为快捷动作</string>
+    <string name="action_save_parameters">保存参数</string>
     <string name="action_add">添加动作</string>
     <string name="action_edit">编辑动作</string>
     <string name="action_name">动作名称</string>

@@ -1,8 +1,13 @@
 package com.fourtwo.hookintent.ui.home;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -16,6 +21,8 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -41,6 +48,7 @@ import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.data.CaptureRepository;
 import android.widget.Toast;
 import com.fourtwo.hookintent.manager.HookStatusManager;
+import com.fourtwo.hookintent.service.CaptureSessionService;
 import com.fourtwo.hookintent.service.MessengerService;
 import com.fourtwo.hookintent.utils.DataProcessor;
 import com.fourtwo.hookintent.utils.SwipeDeleteCallback;
@@ -56,6 +64,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.HashMap;
 
 public class HomeFragment extends Fragment {
+    private static final String CAPTURE_NOTIFICATION_REQUESTED = "capture_notification_requested";
+
     private final String TAG = "HomeFragment";
     private RecyclerView recyclerView;
     private TextView emptyView;
@@ -67,11 +77,19 @@ public class HomeFragment extends Fragment {
     private MainViewModel viewModel;
     private AlertDialog connectedAppsDialog;
 
+    private final ActivityResultLauncher<String> captureNotifications = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted && HookStatusManager.hasOpenSession()) {
+                    CaptureSessionService.refresh(requireContext());
+                }
+            });
+
     private CaptureRepository repository;
     private boolean hasMore;
     private boolean loadingMore;
     private boolean regexSearch;
     private boolean monitorPermissionPending;
+    private boolean filterRulesActive;
 
     private void search(EditText input) {
         String query = input.getText().toString();
@@ -102,11 +120,18 @@ public class HomeFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        repository = CaptureRepository.get(requireContext());
+        filterRulesActive = Boolean.TRUE.equals(repository.getFilterRulesActive().getValue());
         requireActivity().addMenuProvider(new MenuProvider() {
             @Override
             public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
                 menu.clear(); // 清除现有菜单项以避免重复
                 menuInflater.inflate(R.menu.home_drawer, menu); // 加载特定于此Fragment的菜单
+                MenuItem filter = menu.findItem(R.id.action_filter);
+                if (filterRulesActive && filter != null) {
+                    filter.setIcon(R.drawable.filter_list_active);
+                    filter.setTitle(R.string.capture_filter_active);
+                }
 
                 // 使用反射设置溢出菜单中的图标可见
                 if (menu.getClass().getSimpleName().equalsIgnoreCase("MenuBuilder")) {
@@ -163,7 +188,13 @@ public class HomeFragment extends Fragment {
 
         // Initialize ViewModel and observe LiveData
         viewModel = new ViewModelProvider(requireActivity()).get(MainViewModel.class);
-        repository = CaptureRepository.get(requireContext());
+        repository.getFilterRulesActive().observe(getViewLifecycleOwner(), active -> {
+            boolean highlighted = Boolean.TRUE.equals(active);
+            if (filterRulesActive != highlighted) {
+                filterRulesActive = highlighted;
+                requireActivity().invalidateOptionsMenu();
+            }
+        });
         repository.getItems().observe(getViewLifecycleOwner(), itemDataList -> {
             loadingMore = false;
             adapter.setData(itemDataList);
@@ -211,8 +242,9 @@ public class HomeFragment extends Fragment {
 
         fab = view.findViewById(R.id.fab);
         fab.setOnClickListener(v -> {
-            // Toggle the isHook state
-            HookStatusManager.setHook(requireContext(), !HookStatusManager.isHook());
+            boolean startingCapture = !HookStatusManager.isHook();
+            HookStatusManager.setHook(requireContext(), startingCapture);
+            if (startingCapture && HookStatusManager.isHook()) requestCaptureNotifications();
         });
 
         updateFabAppearance();
@@ -248,6 +280,20 @@ public class HomeFragment extends Fragment {
                 if (state == RecyclerView.SCROLL_STATE_DRAGGING && !view.canScrollVertically(-1)) requestOlderCaptures();
             }
         });
+    }
+
+    private void requestCaptureNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+
+        Context context = requireContext();
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) return;
+
+        SharedPreferences settings = context.getSharedPreferences("capture_control", Context.MODE_PRIVATE);
+        if (settings.getBoolean(CAPTURE_NOTIFICATION_REQUESTED, false)) return;
+
+        settings.edit().putBoolean(CAPTURE_NOTIFICATION_REQUESTED, true).apply();
+        captureNotifications.launch(Manifest.permission.POST_NOTIFICATIONS);
     }
 
     private void requestOlderCaptures() {

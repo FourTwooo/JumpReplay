@@ -3,9 +3,32 @@
     android:orientation="vertical" android:layout_width="match_parent"
     android:layout_height="wrap_content" android:paddingStart="14dp" android:paddingEnd="14dp"
     android:paddingTop="12dp" android:paddingBottom="12dp">
-    <TextView android:id="@+id/keyTextView" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:textColor="@color/screen_secondary"
-        android:textSize="12sp" android:fontFamily="sans-serif-medium" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="top"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/keyTextView"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/screen_secondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/detail_value_toggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
+            android:textColor="@color/screen_accent"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
     <TextView android:id="@+id/valueTextView" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="6dp"
         android:textColor="@color/screen_text" android:textSize="13sp"

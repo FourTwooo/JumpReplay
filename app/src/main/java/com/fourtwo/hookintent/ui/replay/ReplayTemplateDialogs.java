@@ -60,7 +60,7 @@ public final class ReplayTemplateDialogs {
                         if (activity.isFinishing() || activity.isDestroyed()) return;
                         if (error == null) {
                             dialog.dismiss();
-                            showIntent(activity, intent);
+                            showIntent(activity, intent, R.string.navigation_replay_generated_intent, false);
                         } else {
                             showError(activity, R.string.navigation_replay_generate_error, error);
                         }
@@ -112,11 +112,11 @@ public final class ReplayTemplateDialogs {
         });
     }
 
-    static void showIntent(FragmentActivity activity, Intent intent) {
-        showIntent(activity, intent, R.string.navigation_replay_generated_intent, null);
+    public static void showIntent(FragmentActivity activity, Intent intent, @StringRes int title) {
+        showIntent(activity, intent, title, true);
     }
 
-    public static void showIntent(FragmentActivity activity, Intent intent, @StringRes int title, String feedbackKey) {
+    private static void showIntent(FragmentActivity activity, Intent intent, @StringRes int title, boolean reportSend) {
         String uri = intent.toUri(Intent.URI_INTENT_SCHEME);
         AlertDialog dialog = AppDialogs.builder(activity)
                 .setTitle(title)
@@ -124,7 +124,7 @@ public final class ReplayTemplateDialogs {
                 .setPositiveButton(R.string.copy_am_code,
                         (ignored, which) -> copy(activity, title, uri))
                 .setNeutralButton(R.string.navigation_replay_start, (ignored, which) -> {
-                    ReplayFeedback.Attempt attempt = feedbackKey == null ? null : ReplayFeedback.begin(activity, feedbackKey);
+                    ReplayFeedback.Attempt attempt = reportSend ? ReplayFeedback.begin(activity) : null;
                     try {
                         activity.startActivity(intent);
                         if (attempt != null) attempt.sent();
@@ -140,7 +140,7 @@ public final class ReplayTemplateDialogs {
         if (message != null) message.setTextIsSelectable(true);
     }
 
-    static void copy(Context context, @StringRes int label, String text) {
+    public static void copy(Context context, @StringRes int label, String text) {
         ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
         if (clipboard == null) return;
         ClipData clip = ClipData.newPlainText(context.getString(label), text);

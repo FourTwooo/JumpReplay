@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connected_apps_title">接続中のアプリ</string>
+    <string name="connected_apps_close">閉じる</string>
+    <string name="connected_apps_empty">接続中のアプリプロセスはありません。</string>
+    <plurals name="connected_apps_count">
+        <item quantity="other">%d 件のプロセスが接続中</item>
+    </plurals>
+    <string name="connected_apps_app_unknown">不明なアプリ</string>
+    <string name="connected_apps_process_unknown">不明なプロセス</string>
+    <string name="connected_apps_main_process">メインプロセス</string>
+    <string name="connected_apps_capture_active">キャプチャ中</string>
+    <string name="connected_apps_capture_global_paused">全体を一時停止</string>
+    <string name="connected_apps_capture_process_paused">プロセスを一時停止</string>
+    <string name="connected_apps_capture_unknown">状態不明</string>
+    <string name="connected_apps_received">最終受信 %1$s</string>
+    <string name="connected_apps_received_none">まだ受信していません</string>
+    <string name="connected_apps_error_none">転送エラーなし</string>
+    <string name="connected_apps_error_delivery">記録の転送に失敗</string>
+    <string name="connected_apps_error_queue">記録の一時保存に失敗</string>
+    <string name="connected_apps_error_unknown">転送エラー</string>
+    <string name="connected_apps_error_with_time">%1$s · %2$s</string>
+    <string name="connected_apps_process_full">プロセス %1$s</string>
+    <string name="connected_apps_uid">UID %1$d</string>
+    <string name="connected_apps_class">アプリクラス %1$s</string>
+    <string name="connected_apps_details_expanded">詳細を展開しました</string>
+    <string name="connected_apps_details_collapsed">詳細を折りたたみました</string>
+</resources>

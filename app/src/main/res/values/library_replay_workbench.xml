@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="library_replay_workbench_surface">#F7FAFA</color>
+    <color name="library_replay_workbench_input">#FFFFFF</color>
+    <color name="library_replay_workbench_text">#162B2B</color>
+    <color name="library_replay_workbench_secondary">#516867</color>
+    <color name="library_replay_workbench_border">#849A97</color>
+    <color name="library_replay_workbench_rule">#CBD7D5</color>
+    <color name="library_replay_workbench_accent">#087D73</color>
+    <color name="library_replay_workbench_on_accent">#FFFFFF</color>
+    <color name="library_replay_workbench_disabled">#DFE8E6</color>
+
+    <style name="Theme.HookIntent.LibraryReplay" parent="Theme.HookIntent.Dialog">
+        <item name="android:windowBackground">@drawable/library_replay_workbench_surface</item>
+        <item name="android:windowMinWidthMinor">95%</item>
+        <item name="android:backgroundDimAmount">0.46</item>
+        <item name="android:colorBackground">@color/library_replay_workbench_surface</item>
+        <item name="android:textColorPrimary">@color/library_replay_workbench_text</item>
+        <item name="android:textColorSecondary">@color/library_replay_workbench_secondary</item>
+        <item name="colorSurface">@color/library_replay_workbench_surface</item>
+        <item name="colorOnSurface">@color/library_replay_workbench_text</item>
+        <item name="colorPrimary">@color/library_replay_workbench_accent</item>
+        <item name="colorOnPrimary">@color/library_replay_workbench_on_accent</item>
+        <item name="colorSecondary">@color/library_replay_workbench_accent</item>
+        <item name="colorAccent">@color/library_replay_workbench_accent</item>
+        <item name="android:colorAccent">@color/library_replay_workbench_accent</item>
+    </style>
+
+    <style name="Widget.HookIntent.LibraryReplay.Column" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+
+    <style name="Widget.HookIntent.LibraryReplay.NameColumn" parent="Widget.HookIntent.LibraryReplay.Column">
+        <item name="android:layout_weight">34</item>
+    </style>
+
+    <style name="Widget.HookIntent.LibraryReplay.TypeColumn" parent="Widget.HookIntent.LibraryReplay.Column">
+        <item name="android:layout_weight">21</item>
+    </style>
+
+    <style name="Widget.HookIntent.LibraryReplay.ValueColumn" parent="Widget.HookIntent.LibraryReplay.Column">
+        <item name="android:layout_weight">45</item>
+    </style>
+
+    <style name="Widget.HookIntent.LibraryReplay.Rule" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">@color/library_replay_workbench_rule</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Widget.HookIntent.LibraryReplay.FieldInput" parent="Widget.HookIntent.DialogInput">
+        <item name="android:background">@drawable/library_replay_workbench_field</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingStart">9dp</item>
+        <item name="android:paddingEnd">9dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/library_replay_workbench_text</item>
+        <item name="android:textColorHint">@color/library_replay_workbench_secondary</item>
+    </style>
+</resources>

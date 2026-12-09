@@ -1,16 +1,21 @@
 package com.fourtwo.hookintent.library;
 
 import android.app.Application;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Bundle;
 
 import com.fourtwo.hookintent.base.DataConverter;
 import com.fourtwo.hookintent.base.IntentCapturePayload;
+import com.fourtwo.hookintent.base.IntentPayloadCodec;
+import com.fourtwo.hookintent.base.JsonHandler;
+import com.fourtwo.hookintent.data.CaptureRepository;
 import com.fourtwo.hookintent.data.Constants;
 import com.fourtwo.hookintent.data.ItemData;
 
@@ -23,13 +28,20 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.io.File;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
@@ -63,6 +75,7 @@ public class IntentLibraryTest {
         assertEquals(1, firstVersion.size());
         IntentLibrary.Observation entry = firstVersion.get(0);
         assertEquals(2, entry.count);
+        assertEquals(Long.valueOf(1), library.cachedCountsByApp().get(TARGET));
         assertTrue(entry.delivered);
         assertEquals(TARGET_ACTIVITY, entry.activity);
         assertEquals("second", entry.parameters.get(0).example);
@@ -108,7 +121,7 @@ public class IntentLibraryTest {
         assertEquals(SENDER, sender.get(0).sourcePackage);
         assertEquals(1, library.observationsForApp(TARGET).size());
         assertTrue(library.observationsForApp("example.unrelated").isEmpty());
-        PackageActivityCatalog.App installed = PackageActivityCatalog.applications(context).stream()
+        PackageActivityCatalog.App installed = PackageActivityCatalog.applications(context, library.cachedCountsByApp()).stream()
                 .filter(app -> TARGET.equals(app.packageName)).findFirst().orElseThrow(AssertionError::new);
         assertEquals(7, installed.versionCode);
         assertEquals("version-7", installed.versionName);
@@ -133,6 +146,187 @@ public class IntentLibraryTest {
         assertNull(sample.intentUri);
     }
 
+    @Test public void completeSampleKeepsTypedExtrasAfterCaptureDeletion() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        install(context, TARGET, 7, INSTALLED);
+        new JsonHandler().writeJsonToFile(context, Collections.emptyMap());
+        CaptureRepository archive = CaptureRepository.get(context);
+        IntentLibrary library = IntentLibrary.get(context);
+        library.setEnabled(true);
+        byte[] bytes = { 1, -3, 5 };
+        ArrayList<String> topics = new ArrayList<>(Arrays.asList("foo", "测试"));
+        Intent original = new Intent("example.OPEN").setClassName(TARGET, TARGET_ACTIVITY)
+                .putExtra("blob", bytes).putStringArrayListExtra("topics", topics);
+        Bundle record = delivery(TARGET, TARGET_ACTIVITY, original, 7, INSTALLED);
+        record.putInt("source_uid", 23456);
+        record.putInt("source_app_uid", 12001);
+        record.putInt("capture_sdk", 33);
+        record.putString("processName", TARGET + ":renderer");
+        long captureId = appendIntentCapture(archive, record);
+        assertNotNull(archive.readIntentCapture(captureId));
+
+        IntentLibrary.Observation sample = library.observations(TARGET, 7).get(0);
+        assertEquals(captureId, sample.captureId);
+        assertNull(sample.intentUri);
+        archive.clear();
+        waitForArchive(archive);
+        assertNull(archive.readIntentCapture(captureId));
+
+        Bundle snapshot = LibraryCaptureSource.find(context, sample);
+        assertNotNull(snapshot);
+        assertEquals(23456, snapshot.getInt("source_uid"));
+        assertEquals(12001, snapshot.getInt("source_app_uid"));
+        assertEquals(INSTALLED, snapshot.getLong("source_last_update"));
+        assertEquals(33, snapshot.getInt("capture_sdk"));
+        assertEquals(TARGET + ":renderer", snapshot.getString("processName"));
+        Intent cached = IntentPayloadCodec.decode(snapshot);
+        assertEquals(original.getComponent(), cached.getComponent());
+        assertArrayEquals(bytes, cached.getByteArrayExtra("blob"));
+        assertEquals(topics, cached.getStringArrayListExtra("topics"));
+
+        library.delete(sample);
+        assertNull(LibraryCaptureSource.find(context, sample));
+        assertTrue(library.observations(TARGET, 7).isEmpty());
+    }
+
+    @Test public void upgradesVersionOneAndOnlyBackfillsExactOrUniqueArchivedSnapshots() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        install(context, TARGET, 7, INSTALLED);
+        new JsonHandler().writeJsonToFile(context, Collections.emptyMap());
+        CaptureRepository archive = CaptureRepository.get(context);
+        long exactCaptureId = appendIntentCapture(archive, legacyDelivery("example.EXACT"));
+        long uniqueCaptureId = appendIntentCapture(archive, legacyDelivery("example.UNIQUE"));
+        appendIntentCapture(archive, legacyDelivery("example.AMBIGUOUS"));
+        appendIntentCapture(archive, legacyDelivery("example.AMBIGUOUS"));
+
+        try (SQLiteDatabase db = createVersionOneCache(context)) {
+            insertVersionOneSample(db, "example.EXACT", exactCaptureId);
+            insertVersionOneSample(db, "example.UNIQUE", 0);
+            insertVersionOneSample(db, "example.AMBIGUOUS", 0);
+            insertVersionOneSample(db, "example.MISSING", 0);
+        }
+        IntentLibrary library = IntentLibrary.get(context);
+        assertFalse(library.enabled());
+        List<IntentLibrary.Observation> samples = library.observations(TARGET, 7);
+        assertEquals(4, samples.size());
+        IntentLibrary.Observation exact = findSample(samples, "example.EXACT");
+        IntentLibrary.Observation unique = findSample(samples, "example.UNIQUE");
+        IntentLibrary.Observation ambiguous = findSample(samples, "example.AMBIGUOUS");
+        IntentLibrary.Observation missing = findSample(samples, "example.MISSING");
+        assertEquals(exactCaptureId, exact.captureId);
+        assertEquals(0, unique.captureId);
+        assertArrayEquals(new byte[]{1, -3, 5}, storedBlob(context, unique));
+        assertNull(LibraryCaptureSource.find(context, ambiguous));
+        assertNull(LibraryCaptureSource.find(context, missing));
+
+        // An existing capture can still be recovered before clearing the archive,
+        // even when its sample has never been opened in the library.
+        library.restoreLegacySnapshots(archive);
+        archive.clear();
+        waitForArchive(archive);
+        assertNull(archive.readIntentCapture(exactCaptureId));
+        assertNull(archive.readIntentCapture(uniqueCaptureId));
+        assertArrayEquals(new byte[]{1, -3, 5}, storedBlob(context, exact));
+        assertArrayEquals(new byte[]{1, -3, 5}, storedBlob(context, unique));
+        assertNull(LibraryCaptureSource.find(context, ambiguous));
+        assertNull(LibraryCaptureSource.find(context, missing));
+    }
+
+    @Test public void aParcelLargerThanTheCursorWindowIsRestoredWithoutClipping() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        install(context, TARGET, 7, INSTALLED);
+        IntentLibrary library = IntentLibrary.get(context);
+        library.setEnabled(true);
+        byte[] bytes = new byte[3 * 1024 * 1024];
+        new java.util.Random(17).nextBytes(bytes);
+        Bundle metadata = legacyDelivery("example.LARGE");
+        Intent original = IntentPayloadCodec.decode(metadata).putExtra("blob", bytes);
+        metadata.putString(IntentPayloadCodec.KEY, IntentPayloadCodec.encode(original));
+        metadata.remove("intentExtras");
+        metadata.putString("intentExtras_error", "Preview unavailable");
+        assertTrue(metadata.getString(IntentPayloadCodec.KEY).length() > 2 * 1024 * 1024);
+        ingest(library, metadata);
+        IntentLibrary.Observation sample = library.observations(TARGET, 7).get(0);
+        assertNull(sample.intentUri);
+        assertArrayEquals(bytes, storedBlob(context, sample));
+    }
+
+    private static Bundle legacyDelivery(String action) {
+        Intent intent = new Intent(action).setClassName(TARGET, TARGET_ACTIVITY)
+                .putExtra("blob", new byte[]{1, -3, 5});
+        Bundle record = delivery(TARGET, TARGET_ACTIVITY, intent, 7, INSTALLED);
+        record.putBoolean(IntentCapturePayload.URI_LOSSY, true);
+        return record;
+    }
+
+    private static long appendIntentCapture(CaptureRepository archive, Bundle record) throws Exception {
+        record.putString("category", "Intent");
+        Bundle batch = new Bundle();
+        batch.putString("batch_data_binder", JsonHandler.toJson(Collections.singletonList(record)));
+        archive.append(batch);
+        waitForArchive(archive);
+        return archive.captureHistoryRevision();
+    }
+
+    private static IntentLibrary.Observation findSample(List<IntentLibrary.Observation> samples, String action) {
+        return samples.stream().filter(sample -> action.equals(sample.action)).findFirst()
+                .orElseThrow(AssertionError::new);
+    }
+
+    private static byte[] storedBlob(Context context, IntentLibrary.Observation sample) {
+        Bundle snapshot = LibraryCaptureSource.find(context, sample);
+        assertNotNull(snapshot);
+        return IntentPayloadCodec.decode(snapshot).getByteArrayExtra("blob");
+    }
+
+    private static SQLiteDatabase createVersionOneCache(Context context) {
+        File file = new File(context.getNoBackupFilesDir(), "intent_library.db");
+        SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(file, null);
+        db.execSQL("CREATE TABLE observations(id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "shape TEXT NOT NULL UNIQUE,package_name TEXT NOT NULL,target_version INTEGER NOT NULL,"
+                + "summary TEXT NOT NULL,payload TEXT NOT NULL,hits INTEGER NOT NULL,seen_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX intent_target ON observations(package_name,target_version)");
+        db.execSQL("CREATE INDEX intent_latest ON observations(seen_at DESC,id DESC)");
+        db.execSQL("CREATE TABLE fragment_evidence(id INTEGER PRIMARY KEY AUTOINCREMENT,package_name TEXT NOT NULL,"
+                + "activity TEXT NOT NULL,fragment TEXT NOT NULL,version INTEGER NOT NULL,updated INTEGER NOT NULL,"
+                + "payload TEXT NOT NULL,seen_at INTEGER NOT NULL,UNIQUE(package_name,activity,fragment,version,updated,payload))");
+        db.execSQL("CREATE INDEX fragment_evidence_route ON fragment_evidence(package_name,activity,fragment,version,updated,seen_at DESC)");
+        db.setVersion(1);
+        return db;
+    }
+
+    private static void insertVersionOneSample(SQLiteDatabase db, String action, long captureId) throws Exception {
+        JSONArray extraShape = new JSONArray().put("blob").put(byte[].class.getName());
+        JSONArray extras = new JSONArray().put(new JSONArray(extraShape.toString()).put("[1,-3,5]"));
+        JSONObject payload = new JSONObject().put("package", TARGET).put("activity", TARGET_ACTIVITY)
+                .put("componentPackage", TARGET).put("componentClass", TARGET_ACTIVITY)
+                .put("targetCode", 7).put("targetUpdated", INSTALLED)
+                .put("source", TARGET).put("sourceCode", 7).put("sourceUpdated", INSTALLED)
+                .put("action", action).put("data", "").put("type", "").put("flags", 0)
+                .put("delivered", true).put("categories", new JSONArray()).put("extras", extras)
+                .put("extrasComplete", true);
+        if (captureId > 0) payload.put("captureId", captureId);
+        JSONArray shape = new JSONArray().put(TARGET).put(TARGET_ACTIVITY).put(7).put(INSTALLED)
+                .put(TARGET).put(7).put(INSTALLED).put(true).put("").put(action)
+                .put(IntentLibrary.uriShape("")).put("").put(0).put(new JSONArray())
+                .put(new JSONArray().put(extraShape));
+        ContentValues values = new ContentValues();
+        values.put("shape", shape.toString());
+        values.put("package_name", TARGET);
+        values.put("target_version", 7);
+        values.put("summary", action);
+        values.put("payload", payload.toString());
+        values.put("hits", 1);
+        values.put("seen_at", INSTALLED);
+        db.insertOrThrow("observations", null, values);
+    }
+
+    private static void waitForArchive(CaptureRepository archive) throws Exception {
+        Field field = CaptureRepository.class.getDeclaredField("worker");
+        field.setAccessible(true);
+        ((ExecutorService) field.get(archive)).submit(() -> { }).get(30, TimeUnit.SECONDS);
+    }
+
     @Test public void groupsDeclaredCapturedAndAliasedActivitiesWithoutDroppingHistoricalActivities() throws Exception {
         String aliasName = TARGET + ".PublicEntry";
         String historicalActivity = TARGET + ".RemovedActivity";
@@ -149,6 +343,8 @@ public class IntentLibraryTest {
                 Arrays.asList(secondRoute, firstRoute, historical, legacyAlias, ordinary));
 
         assertEquals(5, groups.size());
+        assertEquals(Arrays.asList("", TARGET_ACTIVITY, aliasName, historicalActivity, TARGET + ".UnopenedActivity"),
+                groups.stream().map(activity -> activity.name).collect(Collectors.toList()));
         assertEquals(Collections.singletonList(ordinary), group(groups, TARGET_ACTIVITY).observations);
         assertEquals(Collections.singletonList(legacyAlias), group(groups, aliasName).observations);
         assertEquals(alias, group(groups, aliasName).declaration);
@@ -199,6 +395,11 @@ public class IntentLibraryTest {
         assertEquals(3, library.observationsForApp(TARGET).size());
         assertEquals(1, library.observationsForApp(SENDER).size());
         assertEquals(2, library.observationsForApp(other).size());
+        List<String> byCache = PackageActivityCatalog.applications(context, library.cachedCountsByApp()).stream()
+                .map(app -> app.packageName)
+                .filter(name -> name.equals(TARGET) || name.equals(SENDER) || name.equals(other))
+                .collect(Collectors.toList());
+        assertEquals(Arrays.asList(TARGET, other, SENDER), byCache);
         assertEquals(1, library.fragmentEvidence(TARGET, TARGET_ACTIVITY, FRAGMENT, 7, INSTALLED).size());
         assertEquals(1, library.fragmentEvidence(SENDER, SENDER + ".MainActivity", SENDER + ".ViewFragment", 7,
                 INSTALLED).size());
@@ -206,6 +407,7 @@ public class IntentLibraryTest {
         library.deleteApps(Arrays.asList(TARGET, SENDER));
         assertTrue(library.observationsForApp(TARGET).isEmpty());
         assertTrue(library.observationsForApp(SENDER).isEmpty());
+        assertEquals(Collections.singletonMap(other, 2L), library.cachedCountsByApp());
         assertTrue(library.fragmentEvidence(TARGET, TARGET_ACTIVITY, FRAGMENT, 7, INSTALLED).isEmpty());
         assertTrue(library.fragmentEvidence(SENDER, SENDER + ".MainActivity", SENDER + ".ViewFragment", 7,
                 INSTALLED).isEmpty());

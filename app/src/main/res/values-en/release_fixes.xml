@@ -63,7 +63,9 @@
         <item>@string/action_icon_image</item>
         <item>@string/action_icon_default</item>
     </string-array>
-    <string-array name="action_import_options">
+    <string name="action_create_new">New action</string>
+    <string-array name="action_add_options">
+        <item>@string/action_create_new</item>
         <item>@string/action_import_uri</item>
         <item>@string/action_import_file</item>
     </string-array>

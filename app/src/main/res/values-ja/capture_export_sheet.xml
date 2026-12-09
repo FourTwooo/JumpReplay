@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_export_intent_title">Intent URI</string>
+    <string name="detail_export_am_title">am コマンド</string>
+    <string name="detail_export_send">Intent を送信</string>
+    <string name="detail_export_send_scheme">Scheme を送信</string>
+    <string name="detail_export_run">コマンドを実行</string>
+    <string name="detail_export_use_selected_mode">選択した方式を使用</string>
+</resources>

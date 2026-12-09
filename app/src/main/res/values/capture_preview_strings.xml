@@ -1,0 +1,7 @@
+<resources>
+    <string name="capture_preview_title">%1$s 预览</string>
+    <string name="capture_preview_route_label">跳转路径</string>
+    <string name="capture_preview_data_label">捕获内容</string>
+    <string name="capture_preview_empty">这条记录没有可预览的路径或参数</string>
+    <string name="capture_preview_truncated">点按记录可查看完整内容</string>
+</resources>

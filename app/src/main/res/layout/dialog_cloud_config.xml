@@ -8,26 +8,28 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
         <AutoCompleteTextView
             android:id="@+id/input_cloud_url"
-            android:layout_width="match_parent"
+            style="@style/Widget.HookIntent.DialogInput"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:completionThreshold="0"
-            android:hint="云配置接口地址"
+            android:hint="@string/input_cloud_url"
             android:inputType="textUri"
             android:maxLines="1"
-            android:minHeight="48dp"
-            style="@style/Widget.HookIntent.DialogInput" />
+            android:minHeight="48dp" />
         <Button
             android:id="@+id/button_request_cloud"
+            style="@style/Widget.HookIntent.DialogButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="请求"
-            style="@style/Widget.HookIntent.DialogButton"
+            android:layout_marginStart="8dp"
             android:minHeight="48dp"
-            android:layout_gravity="end"
-            android:layout_marginTop="4dp" />
+            android:text="@string/button_request_cloud" />
     </LinearLayout>
     <TextView
         android:id="@+id/cloud_url_hint"

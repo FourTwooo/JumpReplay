@@ -11,6 +11,7 @@ import android.view.*;
 import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -39,24 +40,45 @@ public class ActionsFragment extends Fragment implements ActionListAdapter.Liste
         RecyclerView list=view.findViewById(R.id.actions_list); list.setLayoutManager(new LinearLayoutManager(requireContext()));
         adapter=new ActionListAdapter(false,this); list.setAdapter(adapter); adapter.attach(list);
         empty=view.findViewById(R.id.actions_empty);
-        view.findViewById(R.id.action_add_button).setOnClickListener(v -> startActivity(new Intent(requireContext(),ActionEditorActivity.class)));
         requireActivity().addMenuProvider(new MenuProvider() {
-            @Override public void onCreateMenu(Menu menu,MenuInflater inflater) {
-                menu.clear(); menu.add(0,1,0,R.string.action_import); menu.add(0,2,1,R.string.action_export); menu.add(0,3,2,R.string.action_widget_add);
+            @Override public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater inflater) {
+                inflater.inflate(R.menu.actions, menu);
             }
-            @Override public boolean onMenuItemSelected(MenuItem item) {
-                if(item.getItemId() == 1) {
-                    AppDialogs.builder(requireContext()).setTitle(R.string.action_import)
-                            .setItems(R.array.action_import_options,(dialog,index) -> {
-                                if(index == 0) pasteUri(); else importFile.launch(new String[]{"application/json","text/plain","application/octet-stream"});
-                            }).show(); return true;
+
+            @Override public boolean onMenuItemSelected(@NonNull MenuItem item) {
+                int id = item.getItemId();
+                if (id == R.id.actions_add) {
+                    showAddOptions();
+                    return true;
                 }
-                if(item.getItemId() == 2) { export.launch("JumpReplay-actions.json"); return true; }
-                if(item.getItemId() == 3) { pinWidget(); return true; }
+                if (id == R.id.actions_export) {
+                    export.launch("JumpReplay-actions.json");
+                    return true;
+                }
+                if (id == R.id.actions_add_widget) {
+                    pinWidget();
+                    return true;
+                }
                 return false;
             }
-        },getViewLifecycleOwner(),Lifecycle.State.RESUMED);
+        }, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
     }
+
+    private void showAddOptions() {
+        AppDialogs.builder(requireContext())
+                .setTitle(R.string.action_add)
+                .setItems(R.array.action_add_options, (dialog, index) -> {
+                    if (index == 0) {
+                        startActivity(new Intent(requireContext(), ActionEditorActivity.class));
+                    } else if (index == 1) {
+                        pasteUri();
+                    } else {
+                        importFile.launch(new String[]{"application/json", "text/plain", "application/octet-stream"});
+                    }
+                })
+                .show();
+    }
+
     private void pasteUri() {
         EditText input=AppDialogs.input(requireContext()); input.setHint(R.string.action_content); input.setMinLines(3); input.setMaxLines(7);
         LinearLayout content=AppDialogs.content(requireContext()); content.addView(input);

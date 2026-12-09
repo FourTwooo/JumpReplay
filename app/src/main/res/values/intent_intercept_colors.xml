@@ -1,0 +1,10 @@
+<resources>
+    <color name="intercept_input_surface">@color/screen_bg</color>
+    <color name="intercept_input_idle">@color/teal_700</color>
+    <color name="intercept_input_active">@color/teal_700</color>
+    <color name="intercept_menu_icon">#7B7C7B</color>
+    <color name="intercept_reset_outline">@android:color/transparent</color>
+    <color name="intercept_send_active">@color/teal_700</color>
+    <color name="intercept_send_label">@android:color/white</color>
+    <color name="intercept_send_ripple">#33FFFFFF</color>
+</resources>

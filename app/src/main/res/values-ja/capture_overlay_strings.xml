@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_overlay_start_label">開始</string>
+    <string name="capture_overlay_paused">キャプチャ一時停止中</string>
+    <string name="capture_overlay_clear_label">クリア</string>
+    <string name="capture_overlay_empty_text">キャプチャはまだありません</string>
+    <string name="capture_overlay_unknown_app">不明なアプリ</string>
+    <plurals name="capture_overlay_count_description">
+        <item quantity="other">%1$d 件のキャプチャ</item>
+    </plurals>
+    <string name="capture_overlay_count_more_description">%1$d 件以上のキャプチャ</string>
+    <string name="capture_overlay_details_action">キャプチャの詳細を表示</string>
+    <string name="capture_overlay_edit_action">パラメータを編集</string>
+    <string name="capture_overlay_delete_action">キャプチャを削除</string>
+    <string name="capture_overlay_resize_left">左下の角をドラッグしてサイズを変更</string>
+    <string name="capture_overlay_resize_right">右下の角をドラッグしてサイズを変更</string>
+    <string name="capture_overlay_enlarge">モニターを拡大</string>
+    <string name="capture_overlay_shrink">モニターを縮小</string>
+</resources>

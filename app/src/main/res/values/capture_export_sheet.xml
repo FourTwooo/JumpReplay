@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HookIntent.CaptureExportSheet" parent="Theme.MaterialComponents.DayNight.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.HookIntent.CaptureExportSheet</item>
+        <item name="android:backgroundDimAmount">0.36</item>
+        <item name="android:windowSoftInputMode">adjustResize|stateAlwaysHidden</item>
+        <item name="android:colorBackground">@color/library_replay_workbench_surface</item>
+        <item name="android:textColorPrimary">@color/library_replay_workbench_text</item>
+        <item name="android:textColorSecondary">@color/library_replay_workbench_secondary</item>
+        <item name="android:colorAccent">@color/library_replay_workbench_accent</item>
+        <item name="colorSurface">@color/library_replay_workbench_surface</item>
+        <item name="colorOnSurface">@color/library_replay_workbench_text</item>
+        <item name="colorPrimary">@color/library_replay_workbench_accent</item>
+        <item name="colorOnPrimary">@color/library_replay_workbench_on_accent</item>
+        <item name="colorSecondary">@color/library_replay_workbench_accent</item>
+    </style>
+
+    <style name="Widget.HookIntent.CaptureExportSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="shapeAppearance">@null</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+
+    <string name="detail_export_intent_title">Intent URI</string>
+    <string name="detail_export_scheme_title" translatable="false">Scheme URI</string>
+    <string name="detail_export_am_title">am 命令</string>
+    <string name="detail_export_send">发送 Intent</string>
+    <string name="detail_export_send_scheme">发送 Scheme</string>
+    <string name="detail_export_run">执行命令</string>
+    <string name="detail_export_use_selected_mode">使用选中的方式</string>
+</resources>

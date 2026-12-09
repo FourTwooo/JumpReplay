@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_overlay_start_label">Start</string>
+    <string name="capture_overlay_paused">Capture paused</string>
+    <string name="capture_overlay_clear_label">Clear</string>
+    <string name="capture_overlay_empty_text">No captures yet</string>
+    <string name="capture_overlay_unknown_app">Unknown app</string>
+    <plurals name="capture_overlay_count_description">
+        <item quantity="one">%1$d capture</item>
+        <item quantity="other">%1$d captures</item>
+    </plurals>
+    <string name="capture_overlay_count_more_description">At least %1$d captures</string>
+    <string name="capture_overlay_details_action">Show capture details</string>
+    <string name="capture_overlay_edit_action">Edit parameters</string>
+    <string name="capture_overlay_delete_action">Delete capture</string>
+    <string name="capture_overlay_resize_left">Drag the bottom-left corner to resize</string>
+    <string name="capture_overlay_resize_right">Drag the bottom-right corner to resize</string>
+    <string name="capture_overlay_enlarge">Enlarge capture monitor</string>
+    <string name="capture_overlay_shrink">Shrink capture monitor</string>
+</resources>

@@ -126,7 +126,7 @@ public class ShizukuServerApi {
         int user = android.os.Process.myUid() / 100000;
         if (context.checkCallingOrSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
             IPackageManager manager = IPackageManager.Stub.asInterface(new ShizukuBinderWrapper(SystemServiceHelper.getSystemService("package")));
-            Method grant = manager.getClass().getDeclaredMethod("grantRuntimePermission", String.class, String.class, int.class);
+            Method grant = IPackageManager.class.getMethod("grantRuntimePermission", String.class, String.class, int.class);
             grant.invoke(manager, context.getPackageName(), android.Manifest.permission.WRITE_SECURE_SETTINGS, user);
         }
         final String key = "assistant";

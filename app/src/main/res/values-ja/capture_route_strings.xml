@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_icon_route_direction">起点アプリ %1$s、遷移先アプリ %2$s</string>
+</resources>

@@ -84,7 +84,7 @@ public class PermissionManager {
     }
 
     public static void startActivity(Context context, Intent intent, Boolean privileged, String mode) {
-        ReplayFeedback.Attempt attempt = ReplayFeedback.begin(context, ReplayFeedback.INTERCEPTOR_KEY);
+        ReplayFeedback.Attempt attempt = ReplayFeedback.begin(context);
         startActivity(context, intent, privileged, mode, error -> {
             if (error == null) attempt.sent();
             else attempt.failed(error);

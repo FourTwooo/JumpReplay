@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/screen_bg">
@@ -10,10 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingStart="12dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="88dp" />
+        android:padding="12dp" />
 
     <TextView
         android:id="@+id/replay_templates_empty"
@@ -26,17 +22,5 @@
         android:textColor="@color/screen_secondary"
         android:textSize="14sp"
         android:visibility="gone" />
-
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/replay_template_import"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="20dp"
-        android:text="@string/replay_templates_import"
-        android:textColor="@android:color/white"
-        app:backgroundTint="@color/screen_primary"
-        app:icon="@drawable/add"
-        app:iconTint="@android:color/white" />
 
 </FrameLayout>

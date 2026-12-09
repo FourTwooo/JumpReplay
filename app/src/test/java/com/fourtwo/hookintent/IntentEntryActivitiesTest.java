@@ -76,6 +76,7 @@ public class IntentEntryActivitiesTest {
             oldLaunchButton.performClick();
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
             matchedLaunchButton(list).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
             Intent launched = Shadows.shadowOf(activity).getNextStartedActivity();
             assertNotNull(launched);
             assertEquals("demo://new", launched.getDataString());

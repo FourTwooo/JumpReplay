@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_export_intent_title">Intent URI</string>
+    <string name="detail_export_am_title">am command</string>
+    <string name="detail_export_send">Send Intent</string>
+    <string name="detail_export_send_scheme">Send Scheme</string>
+    <string name="detail_export_run">Run command</string>
+    <string name="detail_export_use_selected_mode">Use selected mode</string>
+</resources>

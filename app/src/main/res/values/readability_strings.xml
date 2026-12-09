@@ -1,5 +1,7 @@
 <resources>
     <string name="detail_fields">字段</string>
+    <string name="detail_expand_value">展开</string>
+    <string name="detail_collapse_value">收起</string>
     <string name="detail_stack">调用堆栈</string>
     <string name="detail_copy_full">长按复制完整内容</string>
     <string name="detail_copied">已复制到剪贴板</string>

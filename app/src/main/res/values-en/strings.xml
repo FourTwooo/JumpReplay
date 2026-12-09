@@ -36,6 +36,7 @@
     <string name="float_window">Floating window (takes effect after process restart)</string>
 
     <string name="filter">Filter</string>
+    <string name="capture_filter_active">Filter (active)</string>
     <string name="disabled_activity_label">Disabled Intent</string>
     <string name="shortcut_activity_label">Shortcut</string>
 
@@ -101,6 +102,7 @@
     <string name="button_restore_default_url">Restore default</string>
     <string name="button_request_cloud">Request</string>
     <string name="input_cloud_url">Cloud configuration API URL</string>
+    <string name="cloud_local_network_permission_required">Allow local network access to load this cloud configuration.</string>
     <string name="cloud_summary">Summary</string>
     <string name="cloud_remark">Remark</string>
     <string name="cloud_name">Configuration name</string>
@@ -139,7 +141,6 @@
     <string name="blocker_install_permission_required">Please allow this app to install unknown apps first</string>
 
     <string name="menu_history">Update history</string>
-    <string name="menu_feedback">Feedback</string>
 
     <string name="history_loading">Loading update history…</string>
     <string name="history_empty">No update history</string>

@@ -1,5 +1,7 @@
 <resources>
     <string name="detail_fields">フィールド</string>
+    <string name="detail_expand_value">展開</string>
+    <string name="detail_collapse_value">折りたたむ</string>
     <string name="detail_stack">スタックトレース</string>
     <string name="detail_copy_full">長押しで全文をコピー</string>
     <string name="detail_copied">クリップボードにコピーしました</string>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_result_title">拦截器已生成</string>
+    <string name="blocker_result_install">安装</string>
+    <string name="blocker_result_show_details">查看详情</string>
+    <string name="blocker_result_hide_details">收起详情</string>
+    <string name="blocker_result_path">APK 路径</string>
+    <string name="blocker_result_build_diagnostics">构建诊断</string>
+    <plurals name="blocker_result_rules">
+        <item quantity="other">%d 条 Scheme 规则</item>
+    </plurals>
+</resources>

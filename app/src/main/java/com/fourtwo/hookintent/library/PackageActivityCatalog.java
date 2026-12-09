@@ -28,7 +28,7 @@ import java.util.TreeMap;
 final class PackageActivityCatalog {
     private static final int DISABLED = PackageManager.MATCH_DISABLED_COMPONENTS;
 
-    static List<App> applications(Context context) {
+    static List<App> applications(Context context, Map<String, Long> cachedCounts) {
         PackageManager manager = context.getPackageManager();
         List<App> apps = new ArrayList<>();
         for (PackageInfo pkg : manager.getInstalledPackages(0)) {
@@ -37,7 +37,8 @@ final class PackageActivityCatalog {
             apps.add(new App(pkg.packageName, label, pkg.versionName, versionCode(pkg), info));
         }
         Collator collator = Collator.getInstance();
-        apps.sort(Comparator.comparing((App app) -> app.label, collator).thenComparing(app -> app.packageName));
+        apps.sort(Comparator.comparingLong((App app) -> cachedCounts.getOrDefault(app.packageName, 0L)).reversed()
+                .thenComparing(app -> app.label, collator).thenComparing(app -> app.packageName));
         return apps;
     }
 
@@ -97,6 +98,7 @@ final class PackageActivityCatalog {
             IntentLibrary.Observation latest = samples.get(0);
             activities.add(new Activity("route:" + group.getKey(), "", null, samples, latest.action, latest.data));
         }
+        activities.sort(Comparator.comparingInt((Activity activity) -> activity.observations.size()).reversed());
         return activities;
     }
 

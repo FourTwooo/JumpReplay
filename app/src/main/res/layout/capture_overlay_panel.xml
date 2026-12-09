@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/capture_overlay_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <View
+            android:layout_width="24dp"
+            android:layout_height="3dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/capture_overlay_grip"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="40dp"
+            android:orientation="horizontal"
+            android:paddingBottom="3dp">
+
+            <View
+                android:id="@+id/capture_overlay_status_dot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/capture_overlay_status_dot"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/capture_overlay_status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/capture_running"
+                android:textColor="@color/dialog_text"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/capture_overlay_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/capture_overlay_chip"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:minWidth="28dp"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:textColor="@color/dialog_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/dialog_border"
+        android:importantForAccessibility="no" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/capture_overlay_records"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:scrollbarStyle="insideInset"
+            android:scrollbars="vertical" />
+
+        <TextView
+            android:id="@+id/capture_overlay_empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="@string/capture_overlay_empty_text"
+            android:textColor="@color/dialog_secondary"
+            android:textSize="13sp" />
+
+    </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/dialog_border"
+        android:importantForAccessibility="no" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/capture_overlay_toggle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/capture_overlay_action_background"
+                android:contentDescription="@string/capture_pause"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_media_pause"
+                app:tint="@color/dialog_accent" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/capture_overlay_clear"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/capture_overlay_action_background"
+                android:contentDescription="@string/capture_overlay_clear_label"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/delete"
+                app:tint="@color/dialog_secondary" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/capture_overlay_resize_left"
+            android:layout_width="44dp"
+            android:layout_height="32dp"
+            android:layout_gravity="left|bottom"
+            android:contentDescription="@string/capture_overlay_resize_left"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/capture_overlay_grip_left"
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:layout_gravity="left|bottom"
+                android:layout_marginLeft="2dp"
+                android:layout_marginBottom="2dp"
+                android:alpha="0.76"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:scaleX="-1"
+                android:src="@drawable/capture_overlay_resize_grip" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/capture_overlay_resize_right"
+            android:layout_width="44dp"
+            android:layout_height="32dp"
+            android:layout_gravity="right|bottom"
+            android:contentDescription="@string/capture_overlay_resize_right"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/capture_overlay_grip_right"
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:layout_gravity="right|bottom"
+                android:layout_marginRight="2dp"
+                android:layout_marginBottom="2dp"
+                android:alpha="0.76"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/capture_overlay_resize_grip" />
+        </FrameLayout>
+    </FrameLayout>
+</LinearLayout>

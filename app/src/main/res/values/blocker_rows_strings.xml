@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_add_custom_row">添加自定义 Scheme</string>
+    <string name="blocker_group_count" translatable="false">%1$d/%2$d</string>
+    <string name="blocker_group_selection_description">%1$s，已选 %2$d/%3$d 个 Scheme</string>
+    <string name="blocker_group_expand">展开 Scheme</string>
+    <string name="blocker_group_collapse">收起 Scheme</string>
+    <string name="blocker_edit_scheme">编辑 Scheme</string>
+    <string name="blocker_delete_scheme">删除自定义 Scheme？</string>
+</resources>

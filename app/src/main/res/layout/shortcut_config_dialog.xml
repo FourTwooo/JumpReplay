@@ -23,13 +23,13 @@
                 android:padding="0dp"
                 android:textSize="14sp"
                 android:minHeight="48dp" />
-            <Spinner
+            <com.fourtwo.hookintent.ui.widget.SendModeSpinner
                 android:id="@+id/dropdown_spinner"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginTop="0dp"
-                android:spinnerMode="dropdown"
+                android:spinnerMode="dialog"
                 android:entries="@array/items_array"
                 android:minHeight="48dp" />
         </LinearLayout>
@@ -61,12 +61,12 @@
                     android:id="@+id/shortcut_name_box"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="快捷方式名字"
                     style="@style/Widget.HookIntent.DialogTextInput">
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/shortcut_name"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:hint="快捷方式名字"
                         android:background="@null"
                         android:inputType="text"
                         android:textAppearance="@style/TextAppearance.HookIntent.DialogBody"
@@ -89,12 +89,12 @@
                 android:id="@+id/shortcut_content_box"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="快捷方式意图字符串"
                 style="@style/Widget.HookIntent.DialogTextInput">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/intent_string"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:hint="快捷方式意图字符串"
                     android:background="@null"
                     android:inputType="textMultiLine"
                     android:maxLines="4"

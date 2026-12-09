@@ -1,5 +1,6 @@
 package com.fourtwo.hookintent.ui.settings;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
@@ -7,10 +8,14 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -29,8 +34,11 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.util.Pair;
 import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
@@ -46,6 +54,8 @@ import com.fourtwo.hookintent.utils.AppDialogs;
 import com.fourtwo.hookintent.utils.LoadingOverlay;
 import com.fourtwo.hookintent.utils.NetworkClient;
 import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
+import com.fourtwo.hookintent.utils.UiContrast;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -61,6 +71,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import yuku.ambilwarna.AmbilWarnaDialog;
 
@@ -89,6 +101,13 @@ public class SettingsFragment extends Fragment {
     private LoadingOverlay applicationsLoading;
     private int viewGeneration;
     private int cloudGeneration;
+    private Consumer<Boolean> pendingCloudPermission;
+    private final ActivityResultLauncher<String> cloudPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                Consumer<Boolean> callback = pendingCloudPermission;
+                pendingCloudPermission = null;
+                if (callback != null) callback.accept(granted);
+            });
 
     private boolean currentView(int generation) {
         return generation == viewGeneration && isAdded() && getView() != null;
@@ -445,7 +464,7 @@ public class SettingsFragment extends Fragment {
         inputTitleArgsIndex.setEnabled(checkboxTitleArgs.isChecked());
         inputDataArgsIndex.setEnabled(checkboxDataArgs.isChecked());
         Button buttonConfirm = dialogView.findViewById(R.id.button_confirm);
-        Button buttonPickColor = dialogView.findViewById(R.id.button_pick_color);
+        MaterialButton buttonPickColor = dialogView.findViewById(R.id.button_pick_color);
 
         TextInputLayout idTILQuery = dialogView.findViewById(R.id.idTILQuery);
         idTILQuery.setEndIconOnClickListener(view -> {
@@ -549,13 +568,11 @@ public class SettingsFragment extends Fragment {
                     loadingOverlay.hide();
 
                     dialog.show();
-                    AppDialogs.sizeForList(dialog);
                 });
             });
         });
 
-        final int[][] newColor = {{Color.GRAY}};
-        final boolean[] isOnOk = {false};
+        final Integer[] pickedColor = {null};
         Map<String, String> COLORS = JsonHandler.jsonToMap(SharedPreferencesUtils.getStr(context, Constants.COLORS_CONFIG));
 
         Map<String, Object> initialData = existingData != null ? existingData : presetData;
@@ -582,25 +599,34 @@ public class SettingsFragment extends Fragment {
             }
         }
 
+        Supplier<Integer> previewColor = () -> pickedColor[0] != null ? pickedColor[0]
+                : parseCategoryColor(COLORS.get(inputCategory.getText().toString().trim()));
+        Runnable refreshPreview = () -> showColorPreview(buttonPickColor, previewColor.get());
+        inputCategory.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshPreview.run();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        refreshPreview.run();
+
         AlertDialog dialog = track(builder.create());
 
         buttonPickColor.setOnClickListener(v -> {
-            String category = Objects.requireNonNull(inputCategory.getText()).toString();
+            String category = Objects.requireNonNull(inputCategory.getText()).toString().trim();
             if (category.isEmpty()) {
                 Toast.makeText(requireContext(), "category 未填写", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            int colorConfig = newColor[0][0];
-            if (COLORS.containsKey(category)) {
-                colorConfig = Color.parseColor(COLORS.get(category));
-            }
-
-            AmbilWarnaDialog colorDialog = new AmbilWarnaDialog(AppDialogs.context(v.getContext()), colorConfig, new AmbilWarnaDialog.OnAmbilWarnaListener() {
+            Integer initialColor = previewColor.get();
+            AmbilWarnaDialog colorDialog = new AmbilWarnaDialog(AppDialogs.context(v.getContext()),
+                    initialColor == null ? Color.GRAY : initialColor, new AmbilWarnaDialog.OnAmbilWarnaListener() {
                 @Override
                 public void onOk(AmbilWarnaDialog dialog, int color) {
-                    newColor[0][0] = color;
-                    isOnOk[0] = true;
+                    pickedColor[0] = color | 0xFF000000;
+                    refreshPreview.run();
                 }
 
                 @Override
@@ -639,19 +665,10 @@ public class SettingsFragment extends Fragment {
             }
 
             String category = categoryValue;
-            String colorHex;
-
-            if (COLORS.containsKey(category)) {
-                colorHex = isOnOk[0]
-                        ? String.format("#%06X", (0xFFFFFF & newColor[0][0]))
-                        : COLORS.get(category);
-            } else {
-                colorHex = String.format("#%06X", (0xFFFFFF & newColor[0][0]));
-                COLORS.put(category, colorHex);
-                SharedPreferencesUtils.putStr(v.getContext(), Constants.COLORS_CONFIG, JsonHandler.mapToJson(COLORS));
-            }
-
-            if (isOnOk[0] || !COLORS.containsKey(category)) {
+            String colorHex = COLORS.get(category);
+            if (pickedColor[0] != null || colorHex == null) {
+                int color = pickedColor[0] == null ? Color.GRAY : pickedColor[0];
+                colorHex = String.format("#%06X", (0xFFFFFF & color));
                 COLORS.put(category, colorHex);
                 SharedPreferencesUtils.putStr(v.getContext(), Constants.COLORS_CONFIG, JsonHandler.mapToJson(COLORS));
             }
@@ -707,6 +724,30 @@ public class SettingsFragment extends Fragment {
         });
 
         dialog.show();
+    }
+
+    @Nullable
+    private static Integer parseCategoryColor(@Nullable String value) {
+        if (value != null) {
+            try {
+                return Color.parseColor(value);
+            } catch (IllegalArgumentException ignored) {
+                // Ignore a malformed saved color.
+            }
+        }
+        return null;
+    }
+
+    private static void showColorPreview(MaterialButton button, @Nullable Integer color) {
+        Context context = button.getContext();
+        if (color == null) {
+            button.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            button.setTextColor(ContextCompat.getColor(context, R.color.dialog_accent));
+            return;
+        }
+        int surface = ContextCompat.getColor(context, R.color.dialog_surface);
+        button.setBackgroundTintList(ColorStateList.valueOf(color));
+        button.setTextColor(UiContrast.onFill(color, surface));
     }
 
     private void showAddEntryModeDialog() {
@@ -790,7 +831,7 @@ public class SettingsFragment extends Fragment {
                 return;
             }
 
-            requestCloudTemplates(url, cloudAdapter, progressBar, emptyView, recyclerView, () -> {
+            requestCloudTemplates(url, inputUrl, true, cloudAdapter, progressBar, emptyView, recyclerView, () -> {
                 rememberCloudConfigUrl(url);
                 refreshCloudUrlHistoryAdapter(urlHistoryAdapter);
                 inputUrl.setText(url, false);
@@ -801,7 +842,7 @@ public class SettingsFragment extends Fragment {
         AppDialogs.sizeForList(dialog);
 
         if (!initUrl.isEmpty() && !initUrl.startsWith("REPLACE_WITH_")) {
-            requestCloudTemplates(initUrl, cloudAdapter, progressBar, emptyView, recyclerView, () -> {
+            requestCloudTemplates(initUrl, inputUrl, false, cloudAdapter, progressBar, emptyView, recyclerView, () -> {
                 rememberCloudConfigUrl(initUrl);
                 refreshCloudUrlHistoryAdapter(urlHistoryAdapter);
                 inputUrl.setText(initUrl, false);
@@ -834,6 +875,8 @@ public class SettingsFragment extends Fragment {
     }
 
     private void requestCloudTemplates(String url,
+                                       AutoCompleteTextView inputUrl,
+                                       boolean manualRequest,
                                        CloudConfigAdapter cloudAdapter,
                                        ProgressBar progressBar,
                                        TextView emptyView,
@@ -847,10 +890,24 @@ public class SettingsFragment extends Fragment {
 
         final int generation = viewGeneration;
         final int request = ++cloudGeneration;
-        networkClient.getJsonArray(url, new NetworkClient.JsonArrayCallback() {
+        boolean allowLocalNetwork = Build.VERSION.SDK_INT < 37
+                || ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_LOCAL_NETWORK)
+                        == PackageManager.PERMISSION_GRANTED;
+        networkClient.getJsonArray(url, allowLocalNetwork, new NetworkClient.JsonArrayCallback() {
+            private boolean isCurrentRequest() {
+                return currentView(generation) && request == cloudGeneration && recyclerView.isAttachedToWindow();
+            }
+
+            private void showFailure(String message) {
+                progressBar.setVisibility(View.GONE);
+                recyclerView.setVisibility(View.GONE);
+                emptyView.setVisibility(View.VISIBLE);
+                emptyView.setText(message);
+            }
+
             @Override
             public void onSuccess(JSONArray data) {
-                if (!currentView(generation) || request != cloudGeneration || !recyclerView.isAttachedToWindow()) return;
+                if (!isCurrentRequest()) return;
                 List<Map<String, Object>> templateList = parseCloudConfigList(data);
 
                 progressBar.setVisibility(View.GONE);
@@ -872,12 +929,24 @@ public class SettingsFragment extends Fragment {
 
             @Override
             public void onFailure(String errorMessage) {
-                if (!currentView(generation) || request != cloudGeneration || !recyclerView.isAttachedToWindow()) return;
-                progressBar.setVisibility(View.GONE);
-                recyclerView.setVisibility(View.GONE);
-                emptyView.setVisibility(View.VISIBLE);
-                emptyView.setText(errorMessage);
+                if (!isCurrentRequest()) return;
+                showFailure(errorMessage);
                 Toast.makeText(requireContext(), errorMessage, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onLocalNetworkPermissionRequired() {
+                if (!isCurrentRequest()) return;
+                showFailure(getString(R.string.cloud_local_network_permission_required));
+                if (!manualRequest || pendingCloudPermission != null
+                        || !url.equals(trimToEmpty(inputUrl.getText().toString()))) return;
+                pendingCloudPermission = granted -> {
+                    if (granted && isCurrentRequest() && url.equals(trimToEmpty(inputUrl.getText().toString()))) {
+                        requestCloudTemplates(url, inputUrl, false, cloudAdapter, progressBar, emptyView,
+                                recyclerView, onSuccessAction);
+                    }
+                };
+                cloudPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK);
             }
         });
     }
@@ -1082,6 +1151,7 @@ public class SettingsFragment extends Fragment {
     @Override public void onDestroyView() {
         viewGeneration++;
         cloudGeneration++;
+        pendingCloudPermission = null;
         for (Dialog dialog : new ArrayList<>(activeDialogs)) dialog.dismiss();
         activeDialogs.clear();
         if (applicationsLoading != null) applicationsLoading.hide();

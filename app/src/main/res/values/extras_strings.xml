@@ -1,4 +1,9 @@
 <resources>
+    <string name="intercept_visual_edit">可视化编辑</string>
+    <string name="intercept_full_edit_title">编辑完整参数</string>
+    <string name="intercept_full_edit_hint">解析自定义对象时可能加载应用 APK 中的类。点值编辑，点对象展开，长按可置空。</string>
+    <string name="intercept_visual_open_error">无法打开可视化编辑：%1$s</string>
+    <string name="intercept_visual_input_changed">当前 Intent 已变更，请重新打开编辑。</string>
     <string name="extras_editor_title">编辑 Intent 参数</string>
     <string name="extras_editor_hint">点击值进行修改，点击对象展开字段。长按可置空引用类型；保存后应用修改。</string>
     <string name="extras_root">参数</string>

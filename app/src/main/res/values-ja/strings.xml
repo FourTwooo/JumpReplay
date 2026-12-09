@@ -49,6 +49,7 @@
     </string-array>
 
     <string name="filter">フィルター</string>
+    <string name="capture_filter_active">フィルター（有効）</string>
     <string name="disabled_activity_label">インテントを無効化</string>
     <string name="shortcut_activity_label">ショートカット</string>
 
@@ -102,6 +103,7 @@
     <string name="button_restore_default_url">デフォルトに戻す</string>
     <string name="button_request_cloud">リクエスト</string>
     <string name="input_cloud_url">クラウド設定のAPI URL</string>
+    <string name="cloud_local_network_permission_required">このクラウド設定を読み込むには、ローカルネットワークへのアクセスを許可してください。</string>
     <string name="cloud_summary">概要</string>
     <string name="cloud_remark">備考</string>
     <string name="cloud_name">設定名</string>
@@ -138,7 +140,6 @@
     <string name="blocker_install_permission_required">本アプリが不明なアプリをインストールすることを先に許可してください</string>
 
     <string name="menu_history">更新履歴</string>
-    <string name="menu_feedback">問題フィードバック</string>
 
     <string name="history_loading">更新履歴を読み込み中…</string>
     <string name="history_empty">更新履歴はありません</string>

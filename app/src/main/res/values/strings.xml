@@ -50,6 +50,7 @@
     </string-array>
 
     <string name="filter">过滤</string>
+    <string name="capture_filter_active">过滤（已启用）</string>
     <string name="disabled_activity_label">禁用意图</string>
     <string name="shortcut_activity_label">快捷方式</string>
 
@@ -103,6 +104,7 @@
     <string name="button_restore_default_url">恢复默认</string>
     <string name="button_request_cloud">请求</string>
     <string name="input_cloud_url">云配置接口地址</string>
+    <string name="cloud_local_network_permission_required">访问此云配置地址需要局域网权限，请授权后重试。</string>
     <string name="cloud_summary">摘要</string>
     <string name="cloud_remark">备注</string>
     <string name="cloud_name">配置名称</string>
@@ -140,7 +142,6 @@
     <string name="blocker_install_permission_required">请先允许本应用安装未知应用</string>
 
     <string name="menu_history">历史更新</string>
-    <string name="menu_feedback">问题反馈</string>
 
     <string name="history_loading">正在加载历史更新…</string>
     <string name="history_empty">暂无历史更新</string>

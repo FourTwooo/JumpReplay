@@ -1,10 +1,6 @@
 package com.fourtwo.hookintent.library;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -17,8 +13,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,7 +22,6 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ActionMode;
-import androidx.appcompat.widget.AppCompatButton;
 import androidx.appcompat.widget.SearchView;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.AccessibilityDelegateCompat;
@@ -37,23 +30,18 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.fourtwo.hookintent.IntentIntercept;
 import com.fourtwo.hookintent.R;
-import com.fourtwo.hookintent.base.DataConverter;
-import com.fourtwo.hookintent.base.DetailPayloadStore;
-import com.fourtwo.hookintent.data.ItemData;
 import com.fourtwo.hookintent.utils.AppDialogs;
-import com.fourtwo.hookintent.utils.AppInfoHelper;
+import com.fourtwo.hookintent.utils.SharedPreferencesUtils;
 
-import java.net.URISyntaxException;
-import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -66,7 +54,7 @@ public final class IntentLibraryFragment extends Fragment {
     private static final String ARG_LABEL = "libraryAppLabel";
     private static final String STATE_QUERY = "library_query";
     private static final String STATE_SEARCH = "library_search_open";
-    private static final String STATE_APP_TYPE = "library_app_type";
+    private static final String APP_TYPE_PREFERENCE = "intent_library_app_type";
     private static final AccessibilityDelegateCompat ROW_SELECTION_ACCESSIBILITY = new AccessibilityDelegateCompat() {
         @Override public void onInitializeAccessibilityNodeInfo(@NonNull View host,
                 @NonNull AccessibilityNodeInfoCompat info) {
@@ -95,6 +83,8 @@ public final class IntentLibraryFragment extends Fragment {
     private int generation;
     private List<PackageActivityCatalog.App> apps = Collections.emptyList();
     private List<PackageActivityCatalog.Activity> activities = Collections.emptyList();
+    private ReplayPanelState replayPanelState;
+    private LibraryReplayDialog replayPanel;
     private final Set<String> selected = new LinkedHashSet<>();
     private ActionMode selectionMode;
     private boolean clearingSelection;
@@ -112,16 +102,23 @@ public final class IntentLibraryFragment extends Fragment {
         super.onCreate(state);
         Bundle arguments = getArguments();
         packageName = arguments == null ? null : arguments.getString(ARG_PACKAGE);
+        if (packageName == null) {
+            String savedType = SharedPreferencesUtils.getStr(requireContext(), APP_TYPE_PREFERENCE);
+            if ("system".equals(savedType)) appType = R.id.library_apps_system;
+            else if ("user".equals(savedType)) appType = R.id.library_apps_user;
+        } else {
+            replayPanelState = new ViewModelProvider(this).get(ReplayPanelState.class);
+        }
         if (state != null) {
             query = state.getString(STATE_QUERY, "");
             searchOpen = state.getBoolean(STATE_SEARCH);
-            int savedType = state.getInt(STATE_APP_TYPE);
-            if (savedType == R.id.library_apps_system || savedType == R.id.library_apps_user) appType = savedType;
         }
     }
 
     @Override public void onViewCreated(@NonNull View view, @Nullable Bundle state) {
         super.onViewCreated(view, state);
+        loaded = false;
+        loadFailed = false;
         library = IntentLibrary.get(requireContext());
         recycler = view.findViewById(R.id.library_rows);
         recycler.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -139,9 +136,7 @@ public final class IntentLibraryFragment extends Fragment {
         requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), selectionBack);
         renderRows();
         installMenu();
-        if (packageName != null) {
-            library.changes().observe(getViewLifecycleOwner(), changed -> loadRows());
-        }
+        library.changes().observe(getViewLifecycleOwner(), changed -> loadRows());
         loadRows();
     }
 
@@ -149,7 +144,12 @@ public final class IntentLibraryFragment extends Fragment {
         super.onSaveInstanceState(outState);
         outState.putString(STATE_QUERY, query);
         outState.putBoolean(STATE_SEARCH, searchOpen);
-        outState.putInt(STATE_APP_TYPE, appType);
+        if (replayPanelState != null && replayPanel != null) replayPanelState.snapshot = replayPanel.snapshot();
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        restoreReplayPanel();
     }
 
     @Override public void onPause() {
@@ -169,6 +169,7 @@ public final class IntentLibraryFragment extends Fragment {
         empty = null;
         searchItem = null;
         search = null;
+        replayPanel = null;
         super.onDestroyView();
     }
 
@@ -191,6 +192,9 @@ public final class IntentLibraryFragment extends Fragment {
                     item.setChecked(true);
                     if (appType != id) {
                         appType = id;
+                        String type = id == R.id.library_apps_system ? "system"
+                                : id == R.id.library_apps_user ? "user" : "all";
+                        SharedPreferencesUtils.putStr(requireContext(), APP_TYPE_PREFERENCE, type);
                         renderRows();
                         recycler.scrollToPosition(0);
                     }
@@ -372,7 +376,8 @@ public final class IntentLibraryFragment extends Fragment {
         IntentLibrary.UI_IO.execute(() -> {
             try {
                 if (packageName == null) {
-                    List<PackageActivityCatalog.App> result = PackageActivityCatalog.applications(context);
+                    List<PackageActivityCatalog.App> result =
+                            PackageActivityCatalog.applications(context, library.cachedCountsByApp());
                     ContextCompat.getMainExecutor(context).execute(() -> {
                         if (recycler == null || generation != request) return;
                         apps = result;
@@ -415,6 +420,21 @@ public final class IntentLibraryFragment extends Fragment {
             if (selected.retainAll(existing)) updateSelection();
         }
         renderRows();
+        restoreReplayPanel();
+    }
+
+    private void restoreReplayPanel() {
+        if (!isResumed() || !loaded || loadFailed || replayPanelState == null || replayPanelState.snapshot == null)
+            return;
+        LibraryReplayDialog.Snapshot snapshot = replayPanelState.snapshot;
+        replayPanelState.snapshot = null;
+        if (replayPanel != null) return;
+        for (PackageActivityCatalog.Activity activity : activities) {
+            if (activity.selectionKey.equals(snapshot.activityKey)) {
+                showActivity(activity, snapshot);
+                return;
+            }
+        }
     }
 
     private void renderRows() {
@@ -510,190 +530,29 @@ public final class IntentLibraryFragment extends Fragment {
     }
 
     private void showActivity(PackageActivityCatalog.Activity activity) {
-        Context context = AppDialogs.context(requireContext());
-        RecyclerView details = new RecyclerView(context);
-        details.setLayoutManager(new LinearLayoutManager(context));
-        details.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        ActivityRows rows = new ActivityRows(key -> false);
-        details.setAdapter(rows);
+        replayPanelState.snapshot = null;
+        showActivity(activity, null);
+    }
+
+    private void showActivity(PackageActivityCatalog.Activity activity, @Nullable LibraryReplayDialog.Snapshot snapshot) {
         StringBuilder metadata = new StringBuilder();
-        if (activity.declaration != null) {
-            PackageActivityCatalog.Entry declaration = activity.declaration;
-            metadata.append(declarationSummary(declaration));
-            field(metadata, R.string.library_target_version, version(context, declaration.versionName, declaration.versionCode));
-            field(metadata, R.string.library_permission, declaration.permission);
-            field(metadata, R.string.library_alias, declaration.aliasTarget);
-            if (declaration.launcher) {
-                field(metadata, R.string.library_action, android.content.Intent.ACTION_MAIN);
-                field(metadata, R.string.library_categories, android.content.Intent.CATEGORY_LAUNCHER);
-            }
-        } else {
-            metadata.append(getString(activity.name.isEmpty() ? R.string.library_unresolved_activity
-                    : R.string.library_origin_captured));
-        }
         boolean hasDestination = activity.declaration != null || activity.observations.stream()
                 .anyMatch(sample -> !sample.destinationPackage.isEmpty());
         field(metadata, hasDestination ? R.string.library_destination : R.string.library_source, packageName);
         field(metadata, R.string.library_activity, activity.name);
-        field(metadata, R.string.library_action, activity.action);
-        field(metadata, R.string.library_data, activity.data);
-
-        AlertDialog.Builder builder = AppDialogs.builder(context).setTitle(activityTitle(activity)).setView(details);
-        IntentLibrary.Observation sample = activity.name.isEmpty() ? activity.observations.stream()
-                .filter(entry -> !TextUtils.isEmpty(entry.intentUri)).findFirst().orElse(null) : null;
-        if (!activity.name.isEmpty() || sample != null) {
-            builder.setNegativeButton(R.string.library_close, null)
-                    .setPositiveButton(R.string.library_open_interceptor, (ignored, which) -> {
-                        if (sample != null) openSampleInInterceptor(sample);
-                        else openActivityInInterceptor(activity);
-                    });
-        } else {
-            builder.setPositiveButton(R.string.library_close, null);
+        if (activity.declaration != null) {
+            PackageActivityCatalog.Entry declaration = activity.declaration;
+            metadata.append("\n").append(declarationSummary(declaration));
+            field(metadata, R.string.library_permission, declaration.permission);
+            field(metadata, R.string.library_alias, declaration.aliasTarget);
         }
-        AlertDialog dialog = builder.create();
-        List<IntentLibrary.Observation> samples = new ArrayList<>(activity.observations);
-        renderDetails(rows, metadata.toString(), samples, activity.declaration != null, dialog);
-        dialog.show();
+        replayPanel = new LibraryReplayDialog(requireActivity(), getViewLifecycleOwner(), packageName, activity,
+                activityTitle(activity), metadata.toString().trim(), this::confirmDelete);
+        replayPanel.show(snapshot);
     }
 
-    private void renderDetails(ActivityRows rows, String metadata, List<IntentLibrary.Observation> samples,
-            boolean declared, AlertDialog dialog) {
-        List<Row> details = new ArrayList<>();
-        details.add(new Row("", metadata, null));
-        if (!samples.isEmpty()) {
-            int count = samples.size();
-            details.add(new Row(getResources().getQuantityString(R.plurals.library_sample_count, count, count), "", null));
-        }
-        for (IntentLibrary.Observation entry : samples) {
-            String title = entry.action.isEmpty() ? entry.data : entry.action;
-            if (title.isEmpty()) title = getString(R.string.library_observed_title);
-            String summary = getString(entry.delivered ? R.string.library_delivered : R.string.library_requested)
-                    + " · " + version(requireContext(), entry.destinationVersionName, entry.destinationVersionCode)
-                    + " · " + getResources().getQuantityString(R.plurals.library_occurrences, entry.count, entry.count);
-            if (!entry.data.isEmpty() && !entry.data.equals(title)) summary += "\n" + entry.data;
-            details.add(new Row(title, summary, () -> showObservation(entry, () -> {
-                samples.remove(entry);
-                if (!declared && samples.isEmpty()) dialog.dismiss();
-                else if (dialog.isShowing()) renderDetails(rows, metadata, samples, declared, dialog);
-            })));
-        }
-        rows.submit(details);
-    }
-    private void showObservation(IntentLibrary.Observation entry, Runnable onDeleted) {
-        Context context = requireContext();
-        StringBuilder data = new StringBuilder(getString(entry.delivered ? R.string.library_delivered : R.string.library_requested));
-        field(data, R.string.library_destination, entry.destinationPackage);
-        field(data, R.string.library_activity, entry.activity);
-        field(data, R.string.library_target_version, version(context, entry.destinationVersionName, entry.destinationVersionCode));
-        field(data, R.string.library_source, entry.sourcePackage);
-        field(data, R.string.library_source_version, version(context, entry.sourceVersionName, entry.sourceVersionCode));
-        field(data, R.string.library_action, entry.action);
-        field(data, R.string.library_data, entry.data);
-        field(data, R.string.library_mime, entry.mimeType);
-        field(data, R.string.library_categories, TextUtils.join("\n", entry.categories));
-        field(data, R.string.library_flags, "0x" + Integer.toHexString(entry.flags));
-        field(data, R.string.library_last_seen, DateFormat.getDateTimeInstance().format(new Date(entry.seenAt)));
-        data.append("\n\n").append(getString(R.string.library_extras));
-        if (entry.parameters.isEmpty()) data.append('\n').append(getString(entry.parametersComplete
-                ? R.string.library_no_extras : R.string.library_extras_incomplete));
-        for (IntentLibrary.Parameter extra : entry.parameters) {
-            data.append('\n').append(extra.name).append(" [").append(extra.type).append("] = ")
-                    .append(TextUtils.join(" · ", extra.examples));
-        }
-        if (!entry.parameters.isEmpty() && !entry.parametersComplete) data.append('\n').append(getString(R.string.library_extras_incomplete));
-        boolean completeSample = !TextUtils.isEmpty(entry.intentUri);
-        AlertDialog.Builder builder = AppDialogs.builder(context)
-                .setTitle(R.string.library_observed_title)
-                .setNegativeButton(R.string.library_close, null)
-                .setNeutralButton(R.string.delete, (d, which) -> confirmDelete(entry, onDeleted));
-        if (completeSample) builder.setPositiveButton(R.string.library_copy_uri, (d, which) -> {
-            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
-            if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Intent", entry.intentUri));
-        });
-        AlertDialog dialog = builder.create();
-        dialog.setView(detailBody(data, completeSample ? () -> {
-            dialog.dismiss();
-            openSampleInInterceptor(entry);
-        } : null));
-        dialog.show();
-    }
-
-    private void openActivityInInterceptor(PackageActivityCatalog.Activity activity) {
-        Intent draft = new Intent().setComponent(new ComponentName(packageName, activity.name));
-        if (activity.declaration != null && activity.declaration.launcher) {
-            draft.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        }
-        openInterceptor(draft, draft.toUri(Intent.URI_INTENT_SCHEME), packageName, activity.name);
-    }
-
-    private void openSampleInInterceptor(IntentLibrary.Observation sample) {
-        try {
-            Intent draft = Intent.parseUri(sample.intentUri, Intent.URI_INTENT_SCHEME);
-            String source = sample.sourcePackage.isEmpty() ? packageName : sample.sourcePackage;
-            openInterceptor(draft, sample.intentUri, source, sample.activity);
-        } catch (URISyntaxException | RuntimeException error) {
-            showInterceptorError();
-        }
-    }
-
-    private void openInterceptor(Intent target, String uri, String source, String activity) {
-        Context context = requireContext().getApplicationContext();
-        View requestView = getView();
-        IntentLibrary.UI_IO.execute(() -> {
-            try {
-                Bundle payload = DataConverter.convertIntentToBundle(target);
-                payload.putString("packageName", source);
-                payload.putString("category", "Intent");
-                payload.putString("uri", uri);
-                String appName = AppInfoHelper.getAppInfo(context, packageName).getAppName();
-                ItemData draft = new ItemData(null, appName, activity, target.getDataString(), "", "",
-                        payload, "Intent", "", uri);
-                String token = DetailPayloadStore.save(context, draft);
-                ContextCompat.getMainExecutor(context).execute(() -> {
-                    if (getView() != requestView || !isResumed()) return;
-                    try {
-                        startActivity(new Intent(requireContext(), IntentIntercept.class)
-                                .putExtra(DetailPayloadStore.EXTRA_TOKEN, token));
-                    } catch (RuntimeException error) {
-                        showInterceptorError();
-                    }
-                });
-            } catch (RuntimeException error) {
-                ContextCompat.getMainExecutor(context).execute(() -> {
-                    if (getView() == requestView && isResumed()) showInterceptorError();
-                });
-            }
-        });
-    }
-
-    private void showInterceptorError() {
-        Toast.makeText(requireContext(), R.string.library_open_interceptor_error, Toast.LENGTH_LONG).show();
-    }
-
-    private View detailBody(CharSequence value, @Nullable Runnable onOpenInterceptor) {
-        Context themed = AppDialogs.context(requireContext());
-        ScrollView scroll = new ScrollView(themed);
-        TextView details = new TextView(themed);
-        details.setTextAppearance(R.style.TextAppearance_HookIntent_DialogBody);
-        details.setTextIsSelectable(true);
-        int padding = AppDialogs.dp(themed, 20);
-        details.setPadding(padding, padding, padding, padding);
-        details.setText(value);
-        scroll.addView(details);
-        if (onOpenInterceptor == null) return scroll;
-
-        AppCompatButton transfer = new AppCompatButton(themed, null, androidx.appcompat.R.attr.borderlessButtonStyle);
-        transfer.setText(R.string.library_open_interceptor);
-        transfer.setTextColor(ContextCompat.getColor(themed, R.color.dialog_accent));
-        transfer.setAllCaps(false);
-        transfer.setMinimumHeight(AppDialogs.dp(themed, 48));
-        transfer.setOnClickListener(view -> onOpenInterceptor.run());
-        LinearLayout body = new LinearLayout(themed);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.addView(transfer, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        body.addView(scroll, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        return body;
+    public static final class ReplayPanelState extends ViewModel {
+        LibraryReplayDialog.Snapshot snapshot;
     }
 
     private void field(StringBuilder body, int label, String value) {
@@ -739,7 +598,7 @@ public final class IntentLibraryFragment extends Fragment {
                 + (entry.launcher ? " · " + getString(R.string.library_launcher) : "");
     }
 
-    private static String version(Context context, String name, long code) {
+    static String version(Context context, String name, long code) {
         if (code < 0) return context.getString(R.string.library_unknown_version);
         return name == null || name.isEmpty() ? String.valueOf(code) : name + " (" + code + ")";
     }

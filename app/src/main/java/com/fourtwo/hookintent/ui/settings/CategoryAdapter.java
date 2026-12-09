@@ -13,6 +13,7 @@ import androidx.core.util.Pair;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fourtwo.hookintent.R;
+import com.fourtwo.hookintent.utils.UiContrast;
 
 import java.util.List;
 
@@ -44,18 +45,15 @@ public class CategoryAdapter extends RecyclerView.Adapter<CategoryAdapter.ViewHo
 
         holder.textView.setText(text);
 
-        try {
-            GradientDrawable drawable = (GradientDrawable) holder.textView.getBackground();
-            if (drawable != null) {
-                int parsedColor = Color.parseColor(color);
-                drawable.setColor(parsedColor);
-            }
-        } catch (IllegalArgumentException e) {
-            Log.e("CategoryAdapter", "Invalid color: " + color);
-            GradientDrawable drawable = (GradientDrawable) holder.textView.getBackground();
-            if (drawable != null) {
-                drawable.setColor(Color.GRAY); // 默认灰色
-            }
+        int fill = Color.GRAY;
+        if (color != null) {
+            try { fill = Color.parseColor(color); }
+            catch (IllegalArgumentException e) { Log.e("CategoryAdapter", "Invalid color: " + color); }
+        }
+        if (holder.textView.getBackground() instanceof GradientDrawable) {
+            GradientDrawable background = (GradientDrawable) holder.textView.getBackground().mutate();
+            background.setColor(fill);
+            UiContrast.styleBadge(holder.textView, fill, R.color.screen_surface);
         }
 
         // 点击事件 - 筛选逻辑

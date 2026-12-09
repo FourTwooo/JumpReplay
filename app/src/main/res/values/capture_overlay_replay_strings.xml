@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_overlay_replay_unavailable">这条捕获没有可用的重放入口</string>
+    <string name="capture_overlay_edit_error">无法编辑：%1$s</string>
+    <string name="capture_overlay_detail_error">无法打开详情：%1$s</string>
+</resources>

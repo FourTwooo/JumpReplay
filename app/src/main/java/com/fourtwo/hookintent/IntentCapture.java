@@ -941,7 +941,7 @@ public class IntentCapture implements IXposedHookLoadPackage {
 
         Map<String, Boolean> FloatWindowConfig = new HashMap<>();
         FloatWindowConfig.put("my_float_window", false);
-        FloatWindowConfig.put("float_window", true);
+        FloatWindowConfig.put("float_window", false);
 
         try {
             Map<String, String> HooksConfig = getConfig(Constants.CONFIG_URI);
@@ -986,6 +986,12 @@ public class IntentCapture implements IXposedHookLoadPackage {
         if (loadPackageParam.packageName.equals(myAppPackage)) {
             XposedHelpers.findAndHookMethod("com.fourtwo.hookintent.MainActivity", loadPackageParam.classLoader, "isXposed", XC_MethodReplacement.returnConstant(true));
             isHostApp = true;
+            try {
+                com.fourtwo.hookintent.ui.setup.XposedRuntimeInfo.publish(
+                        loadPackageParam.classLoader, XposedBridge.class, XposedBridge.getXposedVersion());
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                // Framework details are optional and never gate module initialization.
+            }
         }
 
         RecordXposedBridge.isHostApp = isHostApp;

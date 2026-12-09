@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_add_custom_row">Add a custom scheme</string>
+    <string name="blocker_group_selection_description">%1$s, %2$d of %3$d schemes selected</string>
+    <string name="blocker_group_expand">Expand schemes</string>
+    <string name="blocker_group_collapse">Collapse schemes</string>
+    <string name="blocker_edit_scheme">Edit scheme</string>
+    <string name="blocker_delete_scheme">Delete custom scheme?</string>
+</resources>

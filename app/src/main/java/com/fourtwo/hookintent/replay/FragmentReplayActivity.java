@@ -18,7 +18,7 @@ public final class FragmentReplayActivity extends AppCompatActivity {
             return;
         }
         Intent input = getIntent();
-        attempt = ReplayFeedback.begin(this, FragmentReplayStore.feedbackKey(this, input));
+        attempt = ReplayFeedback.begin(this);
         FragmentReplayStore.openAsync(this, input, this::launchPrepared);
     }
 

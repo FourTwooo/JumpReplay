@@ -7,6 +7,9 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -16,15 +19,17 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.AppCompatEditText;
 import androidx.appcompat.widget.PopupMenu;
+import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fourtwo.hookintent.R;
 import com.fourtwo.hookintent.base.DataConverter;
 import com.fourtwo.hookintent.base.IntentPayloadCodec;
-import com.fourtwo.hookintent.replay.ExtrasEditorDialog;
+import com.fourtwo.hookintent.library.FullIntentParameterDialog;
 import com.fourtwo.hookintent.replay.FragmentReplayStore;
 import com.fourtwo.hookintent.replay.FragmentReplayStore.Template;
 import com.fourtwo.hookintent.replay.ReplayFeedback;
@@ -48,10 +53,17 @@ public class ReplayTemplatesFragment extends Fragment {
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
         adapter = new TemplateAdapter();
         list.setAdapter(adapter);
-        ReplayFeedback.observe(requireContext(), getViewLifecycleOwner(), () -> {
-            if (adapter != null) adapter.notifyDataSetChanged();
-        });
-        view.findViewById(R.id.replay_template_import).setOnClickListener(v -> showImport());
+        requireActivity().addMenuProvider(new MenuProvider() {
+            @Override public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater inflater) {
+                inflater.inflate(R.menu.replay_templates, menu);
+            }
+
+            @Override public boolean onMenuItemSelected(@NonNull MenuItem item) {
+                if (item.getItemId() != R.id.replay_template_import) return false;
+                showImport();
+                return true;
+            }
+        }, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
     }
 
     @Override public void onResume() {
@@ -127,14 +139,14 @@ public class ReplayTemplatesFragment extends Fragment {
         ReplayTemplateDialogs.run(() -> FragmentReplayStore.templateDraft(app, entry.id), (draft, error) -> {
             if (request != openingTemplate || requestView == null || getView() != requestView) return;
             if (error != null) {
-                ReplayFeedback.Attempt attempt = ReplayFeedback.begin(app, ReplayFeedback.templateKey(entry.id));
+                ReplayFeedback.Attempt attempt = ReplayFeedback.begin(app);
                 attempt.failed(error);
                 attempt.announce();
                 return;
             }
             FragmentActivity activity = requireActivity();
             Bundle record = DataConverter.convertIntentToBundle(new Intent().putExtras(draft.arguments()));
-            ExtrasEditorDialog.showReplay(activity, record, entry.name, draft.editable,
+            FullIntentParameterDialog.showReplay(activity, record, entry.name, draft.editable,
                     edited -> activity.startActivity(draft.intent(IntentPayloadCodec.decode(edited).getExtras())),
                     edited -> {
                         Intent target = draft.intent(IntentPayloadCodec.decode(edited).getExtras());
@@ -313,9 +325,7 @@ public class ReplayTemplatesFragment extends Fragment {
                     entry.destination));
             int status = entry.ready ? R.string.replay_templates_ready
                     : entry.pending ? R.string.replay_templates_pending : R.string.replay_templates_unavailable;
-            String availability = getString(R.string.replay_templates_status, entry.id, getString(status));
-            CharSequence feedback = ReplayFeedback.summary(holder.itemView.getContext(), ReplayFeedback.templateKey(entry.id));
-            holder.status.setText(TextUtils.isEmpty(feedback) ? availability : availability + "\n" + feedback);
+            holder.status.setText(getString(R.string.replay_templates_status, entry.id, getString(status)));
             holder.itemView.setOnClickListener(v -> openTemplate(entry));
             holder.more.setOnClickListener(v -> showActions(v, entry));
         }

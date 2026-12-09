@@ -12,9 +12,11 @@
         <item name="android:textColorSecondary">@color/screen_secondary</item>
         <item name="android:textColorHint">@color/screen_hint</item>
         <item name="android:textColorLink">@color/screen_accent</item>
+        <item name="android:colorAccent">@color/screen_control_active</item>
         <item name="android:navigationBarColor">@color/screen_primary</item>
         <item name="colorControlNormal">@color/screen_secondary</item>
         <item name="colorControlActivated">@color/screen_control_active</item>
+        <item name="android:colorControlActivated">@color/screen_control_active</item>
         <item name="actionOverflowButtonStyle">@style/OverflowButton</item>
         <item name="android:windowIsTranslucent">false</item>
         <item name="colorPrimary">@color/screen_primary</item>
@@ -87,7 +89,7 @@
 
     </style>
 
-    <style name="TransparentActivity" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="TransparentActivity" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- 设置窗口为透明 -->
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowDisablePreview">true</item>

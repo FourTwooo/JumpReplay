@@ -81,7 +81,7 @@ public class ReadabilityDeviceTest {
                     ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                     assertEquals(STACK, clipboard.getPrimaryClip().getItemAt(0).getText().toString());
                     assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(stack.getCurrentTextColor(),
-                            ((ColorDrawable)stack.getBackground()).getColor()) > 4.5);
+                            ((ColorDrawable)activity.findViewById(R.id.stackScrollView).getBackground()).getColor()) > 4.5);
                 });
                 screenshot(night ? "stack-night" : "stack-day");
             }
